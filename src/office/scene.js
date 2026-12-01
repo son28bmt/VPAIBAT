@@ -2,6 +2,13 @@ import * as T from 'three';
 import { chooseActionSlot } from '../action-slots';
 import { GARDEN_STAGE_LABELS, gardenStageAt } from '../garden';
 import { DEFAULT_MAT, MAT_SEAT_OFFSETS, matSeats } from '../mat';
+import {
+  DEFAULT_ATTENDANCE,
+  attendanceExitSlot,
+  attendanceLineSlots,
+  formatVietnamTime,
+  getAttendanceMachines,
+} from '../attendance';
 
 // The original renderer is kept as a JavaScript module during the gradual TypeScript migration.
 // Its public boundary is typed by OfficeWorld.ts; networking and permissions live outside it.
@@ -44,7 +51,7 @@ export function createScene(options) {
   function getLayout() {
     return {
       version: editing ? editBaseVersion : serverVersion,
-      schemaVersion: 4,
+      schemaVersion: 5,
       room: [RW, RD],
       items: structuredClone(LY),
     };
@@ -74,6 +81,8 @@ export function createScene(options) {
       }
       if ((layout.schemaVersion || 1) < 4 && !LY.some((item) => item.t === 'mat'))
         LY.push({ ...DEFAULT_MAT });
+      if ((layout.schemaVersion || 1) < 5 && !LY.some((item) => item.t === 'attendance'))
+        LY.push({ ...DEFAULT_ATTENDANCE });
       setRoom(...layout.room);
       sel = null;
       build();
@@ -124,6 +133,7 @@ export function createScene(options) {
     CH = [],
     INT = [],
     GARDEN_HITS = [],
+    ATTENDANCE_HITS = [],
     IM = [],
     W = 0xf4f2ee,
     WOOD = 0xc9833f;
@@ -339,11 +349,17 @@ export function createScene(options) {
     actEnd = 0,
     PATH = [],
     pend = null;
+  let attendance = null,
+    darts = null,
+    localSessionId = '',
+    attendanceClockText = '',
+    lastDartBubbleAt = 0;
   sc.add(fg);
   const SZ = {
     desk: (l) => [l, 1.4],
     table: (l) => [l, 1.4],
     cabinet: () => [2.8, 0.8],
+    attendance: () => [0.7, 0.5],
     shelf: () => [2.2, 0.6],
     fan: () => [0.7, 0.7],
     water: () => [0.9, 0.8],
@@ -362,6 +378,7 @@ export function createScene(options) {
     plant: 'Cây',
     garden: 'Vườn ươm',
     water: 'Bình nước',
+    attendance: 'Máy chấm công',
     mat: 'Chiếu nhậu',
     cabinet: 'Tủ',
     shelf: 'Kệ',
@@ -397,6 +414,8 @@ export function createScene(options) {
       call: '📞 Đang gọi khách chốt đơn',
       cheers: '🍻 Cụng ly!',
       fight: '🥊 Đánh vui!',
+      attend: '🪪 Đang chấm công',
+      darts: '🎯 Ném phi tiêu!',
     };
   const B = {
     desk: (g, it) => {
@@ -456,6 +475,18 @@ export function createScene(options) {
       b(0.52, 0.42, 0.42, 0x50b7e8, 0, 1.43, 0);
       b(0.13, 0.1, 0.05, 0x354354, 0, 1.28, 0.32);
       b(0.2, 0.08, 0.1, 0x34495e, 0, 0.15, 0.31);
+    },
+    attendance: (g) => {
+      const b = bxg(g);
+      b(0.6, 1.35, 0.25, 0x2c374a, 0, 0.675, 0);
+      b(0.49, 0.36, 0.03, 0x152033, 0, 1.02, 0.145);
+      b(0.33, 0.075, 0.04, 0x51d28a, 0, 1.05, 0.17);
+      b(0.12, 0.11, 0.05, 0xf4c542, 0, 0.68, 0.17);
+      b(0.44, 0.08, 0.34, 0x283447, 0, 0.08, 0);
+      const clock = tp(0.41, 0.13, 0, 1.03, 0.166, 0, '#0c1725', [['--:--:--', 46, '#65efaa', 58]]);
+      clock.name = 'attendance-clock';
+      g.add(clock);
+      g.add(tp(0.45, 0.14, 0, 1.34, 0.166, 0, '#eaf1f6', [['CHẤM CÔNG', 25, '#203148', 48]]));
     },
     mat: (g) => {
       const b = bxg(g);
@@ -689,6 +720,15 @@ export function createScene(options) {
     dart: (g) => {
       cyl(0.4, 0.08, 0x222, 0, 2.4, 0.04, g).rotation.x = H;
       cyl(0.25, 0.1, 0xc62828, 0, 2.4, 0.06, g).rotation.x = H;
+      [0.12, 0.2, 0.31].forEach((radius, index) => {
+        const ring = new T.Mesh(
+          new T.TorusGeometry(radius, 0.012, 6, 32),
+          new T.MeshStandardMaterial({ color: index === 1 ? 0xf4f0e5 : 0xe6bd36 }),
+        );
+        ring.position.set(0, 2.4, 0.115);
+        ring.rotation.x = H;
+        g.add(ring);
+      });
     },
     pillar: (g) => bxg(g)(0.7, 3.5, 0.7, W, 0, 1.75, 0),
     wall: (g, it) => {
@@ -763,7 +803,7 @@ export function createScene(options) {
     fg = new T.Group();
     sc.add(fg);
     OB.length = SEATS.length = CH.length = INT.length = IM.length = 0;
-    GARDEN_HITS.length = gardenViews.length = 0;
+    GARDEN_HITS.length = ATTENDANCE_HITS.length = gardenViews.length = 0;
     OB0.forEach((o) => OB.push(o));
     LY.forEach((it) => {
       const g = new T.Group();
@@ -782,6 +822,7 @@ export function createScene(options) {
           }
           if (it.t === 'water') INT.push(m);
           if (it.t === 'garden') GARDEN_HITS.push(m);
+          if (it.t === 'attendance') ATTENDANCE_HITS.push(m);
           if (it.id === sel && m.material.emissive) m.material.emissive.setHex(0x2a4a9a);
         }
       });
@@ -832,6 +873,7 @@ export function createScene(options) {
     { t: 'garden', x: -3.7, z: 5.55, r: 0 },
     { t: 'altar', x: -6.5, z: 6.2, r: 1 },
     { t: 'water', x: 6, z: 0, r: 0 },
+    { ...DEFAULT_ATTENDANCE },
     { ...DEFAULT_MAT },
   ];
   [-3, -1.4, 0.2, 1.8, 3.4].forEach((z) =>
@@ -1131,6 +1173,14 @@ export function createScene(options) {
       ra = -1.25 - clink * 0.65;
       ll = rl = -1.45;
       y = -0.2;
+    } else if (act === 'attend') {
+      la = -0.35;
+      ra = -1.45 + Math.max(0, Math.sin(t * 5)) * 0.65;
+      rx = 0.08;
+    } else if (act === 'darts') {
+      la = -0.55;
+      ra = -0.8 - Math.max(0, Math.sin(t * 7)) * 1.1;
+      rx = -0.08;
     } else if (act === 'fight') {
       la = -0.4 + Math.sin(t * 14) * 1.1;
       ra = -0.4 - Math.sin(t * 14) * 1.1;
@@ -1196,6 +1246,42 @@ export function createScene(options) {
     if (m.map) m.map.dispose();
     m.map = new T.CanvasTexture(cv);
     m.needsUpdate = true;
+  }
+  function attendanceMachine() {
+    return LY.find((item) => item.t === 'attendance') || getAttendanceMachines(null)[0];
+  }
+  function attendanceTarget(sessionId) {
+    if (!attendance || attendance.phase !== 'checking') return null;
+    const index = attendance.participants.findIndex(
+      (participant) => participant.sessionId === sessionId,
+    );
+    if (index < 0) return null;
+    const machine = LY.find((item) => item.id === attendance.machineId) || attendanceMachine();
+    if (!machine) return null;
+    const currentIndex = attendance.currentIndex ?? attendance.participants.length;
+    if (index < currentIndex) return attendanceExitSlot(machine, currentIndex - index - 1);
+    const slotIndex = index - currentIndex;
+    const slot = attendanceLineSlots(machine, attendance.participants.length)[slotIndex];
+    if (!slot) return null;
+    const current = attendance.participants[currentIndex];
+    return {
+      ...slot,
+      action: current?.sessionId === sessionId && !current.checkedAt ? 'attend' : null,
+    };
+  }
+  function dartsTarget(sessionId) {
+    if (!darts || darts.phase !== 'throwing' || !darts.currentSessionId) return null;
+    const board = LY.find((item) => item.id === darts.boardId || item.t === 'dart');
+    if (!board) return null;
+    const angle = board.r * H;
+    const x = board.x + Math.sin(angle) * 2;
+    const z = board.z + Math.cos(angle) * 2;
+    return sessionId === darts.currentSessionId
+      ? { x, z, ry: Math.atan2(board.x - x, board.z - z), action: 'darts' }
+      : null;
+  }
+  function specialTarget(sessionId) {
+    return attendanceTarget(sessionId) || dartsTarget(sessionId);
   }
   const P = { x: 0, z: 2.5, ry: Math.PI },
     meG = avatar({
@@ -1315,7 +1401,10 @@ export function createScene(options) {
       if (h) goSit(h.object.userData.seat);
       else if (hit(e, INT)) doDrink();
       else if (hit(e, GARDEN_HITS)) plantGarden();
-      else if (e.button === 0) clickGround(e);
+      else if (hit(e, ATTENDANCE_HITS)) {
+        if (attendance) $('attendance').hidden = false;
+        else toast('Máy sẽ tự mở hàng chấm công lúc 17:30.');
+      } else if (e.button === 0) clickGround(e);
     }
     pd = null;
   };
@@ -1367,7 +1456,8 @@ export function createScene(options) {
     for (const [uid, bubble] of chatBubbles) if (bubble.until <= t) chatBubbles.delete(uid);
     let ix = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0) + jx,
       iz = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0) + jy;
-    if (!entered || editing) ix = iz = 0;
+    const ownSpecial = specialTarget(localSessionId);
+    if (!entered || editing || ownSpecial) ix = iz = 0;
     const m = Math.hypot(ix, iz);
     if (m > 0.15) {
       if (seat) stand();
@@ -1406,14 +1496,27 @@ export function createScene(options) {
     if (act && actEnd && t > actEnd) cancelAct();
     for (const [sessionId, until] of fights)
       if (until <= performance.now()) fights.delete(sessionId);
+    if (ownSpecial) {
+      P.x += (ownSpecial.x - P.x) * 0.16;
+      P.z += (ownSpecial.z - P.z) * 0.16;
+      P.ry = ownSpecial.ry;
+      act = ownSpecial.action;
+    }
     meG.position.set(P.x, seat ? -0.12 : 0, P.z);
     meG.rotation.y = P.ry;
-    anim(meG, t / 1000, mvg, fights.has('self') ? 'fight' : act, !!seat);
+    anim(meG, t / 1000, mvg, fights.has('self') ? 'fight' : ownSpecial?.action || act, !!seat);
     const ownChat = chatBubbles.get(me.id);
     if (ownChat && ownChat.until <= t) chatBubbles.delete(me.id);
     setBubble(
       meG,
-      chatBubbles.get(me.id)?.text || (fights.has('self') ? BUB.fight : act ? BUB[act] : ''),
+      chatBubbles.get(me.id)?.text ||
+        (fights.has('self')
+          ? BUB.fight
+          : ownSpecial?.action
+            ? BUB[ownSpecial.action]
+            : act
+              ? BUB[act]
+              : ''),
     );
     setLabel(meG, me.name, tags[me.id] || '');
     const seen = {};
@@ -1421,24 +1524,34 @@ export function createScene(options) {
       if (p.isMe || !p.presence || p.presence.x == null) return;
       seen[p.peer] = 1;
       const q = p.presence;
+      const special = specialTarget(p.peer);
       let r = rem[p.peer];
       if (!r) {
         r = rem[p.peer] = avatar(q.ap);
-        r.position.set(q.x, 0, q.z);
+        r.position.set(special?.x ?? q.x, 0, special?.z ?? q.z);
       }
       if (q.ap) r.userData.applyAppearance(q.ap);
-      const rm = Math.hypot(q.x - r.position.x, q.z - r.position.z) > 0.05;
-      r.position.x += (q.x - r.position.x) * 0.2;
-      r.position.z += (q.z - r.position.z) * 0.2;
+      const targetX = special?.x ?? q.x,
+        targetZ = special?.z ?? q.z;
+      const rm = Math.hypot(targetX - r.position.x, targetZ - r.position.z) > 0.05;
+      r.position.x += (targetX - r.position.x) * 0.2;
+      r.position.z += (targetZ - r.position.z) * 0.2;
       r.position.y = q.seat ? -0.12 : 0;
-      anim(r, t / 1000, rm, fights.has(p.peer) ? 'fight' : q.a, !!q.seat);
+      anim(r, t / 1000, rm, fights.has(p.peer) ? 'fight' : special?.action || q.a, !!q.seat);
       const peerChat = chatBubbles.get(p.by);
       if (peerChat && peerChat.until <= t) chatBubbles.delete(p.by);
       setBubble(
         r,
-        chatBubbles.get(p.by)?.text || (fights.has(p.peer) ? BUB.fight : q.a ? BUB[q.a] : ''),
+        chatBubbles.get(p.by)?.text ||
+          (fights.has(p.peer)
+            ? BUB.fight
+            : special?.action
+              ? BUB[special.action]
+              : q.a
+                ? BUB[q.a]
+                : ''),
       );
-      let d = q.ry - r.rotation.y;
+      let d = (special?.ry ?? q.ry) - r.rotation.y;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       r.rotation.y += d * 0.2;
       setLabel(r, q.n || names[p.by] || (p.guest ? 'Khách' : '…'), tags[p.by] || '');
@@ -1455,7 +1568,7 @@ export function createScene(options) {
         z: +P.z.toFixed(2),
         ry: +P.ry.toFixed(2),
         seat: seat || (pend?.k === 'cheers' ? pend.matSeat?.id : null),
-        action: act,
+        action: ownSpecial?.action || act,
       };
       const key = JSON.stringify(value);
       if (key !== lastK) {
@@ -1464,6 +1577,25 @@ export function createScene(options) {
         options.onPresence?.(value);
       }
     }
+    const clockText = formatVietnamTime();
+    fg.traverse((node) => {
+      if (node.name !== 'attendance-clock') return;
+      const material = node.material;
+      const texture = material?.map;
+      if (!texture?.image) return;
+      const canvas = texture.image;
+      const context = canvas.getContext?.('2d');
+      if (!context) return;
+      if (attendanceClockText === clockText) return;
+      context.fillStyle = '#0c1725';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.fillStyle = '#65efaa';
+      context.font = 'bold 46px system-ui,sans-serif';
+      context.textAlign = 'center';
+      context.fillText(clockText, canvas.width / 2, canvas.height * 0.72);
+      texture.needsUpdate = true;
+    });
+    attendanceClockText = clockText;
     const pc = Math.cos(0.6),
       ps = Math.sin(0.6);
     cam.position.set(P.x + Math.sin(yaw) * pc * D, 1.4 + ps * D, P.z + Math.cos(yaw) * pc * D);
@@ -1591,7 +1723,8 @@ export function createScene(options) {
     }
   };
   function snapW(i) {
-    if (!['poster', 'logo', 'wcsign', 'win', 'ac', 'dart', 'door'].includes(i.t)) return;
+    if (!['poster', 'logo', 'wcsign', 'win', 'ac', 'dart', 'attendance', 'door'].includes(i.t))
+      return;
     if (i.z < -6.1) {
       i.z = -7;
       i.r = 0;
@@ -1675,6 +1808,14 @@ export function createScene(options) {
       P.ry = pend.ry;
       pend = null;
       if (typeof targetSessionId === 'string') options.onFight?.(targetSessionId);
+      return;
+    }
+    if (pend.k === 'darts') {
+      act = 'darts';
+      P.ry = pend.ry;
+      actEnd = 0;
+      pend = null;
+      $('bStand').hidden = false;
       return;
     }
     act = pend.k;
@@ -1899,6 +2040,30 @@ export function createScene(options) {
       return toast('Cây đang trong vòng đời 3 ngày. Hãy quay lại quan sát cây lớn lên.');
     options.onPlantGarden?.();
   }
+  function doDarts() {
+    $('act').hidden = true;
+    const board = LY.filter((item) => item.t === 'dart').sort(
+      (left, right) =>
+        Math.hypot(left.x - P.x, left.z - P.z) - Math.hypot(right.x - P.x, right.z - P.z),
+    )[0];
+    if (!board) return toast('Chưa có bia phi tiêu. Admin có thể thêm trong 🛠 Thiết kế.');
+    const angle = board.r * H;
+    const x = board.x + Math.sin(angle) * 2;
+    const z = board.z + Math.cos(angle) * 2;
+    if (seat) stand();
+    cancelAct();
+    pend = { k: 'darts', ry: Math.atan2(board.x - x, board.z - z) };
+    const path = findPath(x, z);
+    if (path) PATH = path;
+    else {
+      P.x = x;
+      P.z = z;
+      startAct();
+    }
+    void options.onStartDarts?.(board.id).then((reply) => {
+      if (!reply?.ok) toast(reply?.error || 'Không thể bắt đầu ném phi tiêu.');
+    });
+  }
   function renderFightTargets() {
     const list = $('fightTargetList');
     list.replaceChildren();
@@ -1976,6 +2141,10 @@ export function createScene(options) {
     cheers.textContent = '🍻 Ngồi chiếu & cụng ly';
     cheers.onclick = chooseMatSeat;
     $('act').appendChild(cheers);
+    const darts = document.createElement('button');
+    darts.textContent = '🎯 Ném phi tiêu';
+    darts.onclick = doDarts;
+    $('act').appendChild(darts);
   }
   function goSit(id) {
     const s = SEATS.find((s) => s.id === id);
@@ -2071,6 +2240,44 @@ export function createScene(options) {
       else {
         fights.set(event.attackerSessionId, until);
         fights.set(event.targetSessionId, until);
+      }
+    },
+    setAttendance(value, sessionId) {
+      const started = value?.id !== attendance?.id;
+      attendance = value;
+      localSessionId = sessionId || localSessionId;
+      if (started && value?.phase === 'checking') {
+        if (seat) stand();
+        else cancelAct(false);
+        PATH = [];
+      }
+      if ((!value || value.phase === 'finished') && act === 'attend') cancelAct();
+    },
+    setDarts(value, sessionId) {
+      const started = value?.id !== darts?.id;
+      darts = value;
+      localSessionId = sessionId || localSessionId;
+      if (
+        value?.phase === 'throwing' &&
+        value.currentSessionId !== localSessionId &&
+        act === 'darts'
+      )
+        cancelAct();
+      if ((!value || value.phase === 'finished') && act === 'darts') cancelAct();
+      if (
+        value?.lastThrow?.at &&
+        value.lastThrow.sessionId &&
+        value.lastThrow.at !== lastDartBubbleAt
+      ) {
+        lastDartBubbleAt = value.lastThrow.at;
+        const participant = value.participants.find(
+          (item) => item.sessionId === value.lastThrow?.sessionId,
+        );
+        if (participant)
+          chatBubbles.set(participant.uid, {
+            text: `🎯 ${value.lastThrow.score} điểm!`,
+            until: performance.now() + 2500,
+          });
       }
     },
     leaveMat,

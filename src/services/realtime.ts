@@ -1,5 +1,13 @@
 import { io, type Socket } from 'socket.io-client';
-import type { ChatMessage, FightEvent, GardenState, OfficeLayout, Position } from '../types';
+import type {
+  AttendanceState,
+  ChatMessage,
+  DartsState,
+  FightEvent,
+  GardenState,
+  OfficeLayout,
+  Position,
+} from '../types';
 import type { CharacterAppearance } from '../character';
 import type { MatSeatReply } from '../mat';
 
@@ -106,5 +114,15 @@ export class OfficeConnection {
   ): Promise<{ ok: boolean; event?: FightEvent; error?: string }> {
     if (!this.ready) throw new Error('Chưa kết nối server.');
     return this.socket.timeout(8000).emitWithAck('fight:start', { targetSessionId });
+  }
+
+  async checkIn(): Promise<{ ok: boolean; state?: AttendanceState; error?: string }> {
+    if (!this.ready) throw new Error('Chưa kết nối server.');
+    return this.socket.timeout(8000).emitWithAck('attendance:checkin', {});
+  }
+
+  async startDarts(boardId: string): Promise<{ ok: boolean; state?: DartsState; error?: string }> {
+    if (!this.ready) throw new Error('Chưa kết nối server.');
+    return this.socket.timeout(8000).emitWithAck('darts:start', { boardId });
   }
 }

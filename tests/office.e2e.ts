@@ -360,3 +360,76 @@ test('guests sit at different mat places and repeatedly toast', async ({ browser
   observer.close();
   await Promise.all(pages.map((page) => page.close()));
 });
+
+test('two guests who start darts together throw in server order and receive a winner', async () => {
+  const alice = io('http://127.0.0.1:3001', { transports: ['websocket'] });
+  const bob = io('http://127.0.0.1:3001', { transports: ['websocket'] });
+  const connect = (socket: typeof alice) =>
+    new Promise<void>((resolve, reject) => {
+      socket.once('connect', resolve);
+      socket.once('connect_error', reject);
+    });
+  await Promise.all([connect(alice), connect(bob)]);
+  const aliceJoin = await alice.emitWithAck('join', {
+    name: 'Alice phi tiêu',
+    uid: 'guest-darts-alice',
+  });
+  const bobJoin = await bob.emitWithAck('join', { name: 'Bob phi tiêu', uid: 'guest-darts-bob' });
+  const throwOrder: string[] = [];
+  let lastThrowAt = 0;
+  const finished = new Promise<{
+    phase: string;
+    participants: Array<{ name: string; score: number | null }>;
+    winnerSessionIds: string[];
+    lastThrow: { sessionId: string; at: number } | null;
+  }>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Ván phi tiêu không kết thúc')), 12_000);
+    const receive = (state: {
+      phase: string;
+      participants: Array<{ name: string; score: number | null }>;
+      winnerSessionIds: string[];
+      lastThrow: { sessionId: string; at: number } | null;
+    }) => {
+      if (state.lastThrow && state.lastThrow.at !== lastThrowAt) {
+        lastThrowAt = state.lastThrow.at;
+        throwOrder.push(state.lastThrow.sessionId);
+      }
+      if (state.phase !== 'finished') return;
+      clearTimeout(timer);
+      alice.off('darts:updated', receive);
+      resolve(state);
+    };
+    alice.on('darts:updated', receive);
+  });
+  const [first, second] = await Promise.all([
+    alice.emitWithAck('darts:start', { boardId: 's4' }),
+    bob.emitWithAck('darts:start', { boardId: 's4' }),
+  ]);
+  expect(first.ok).toBe(true);
+  expect(second.ok).toBe(true);
+  const game = await finished;
+  expect(game.participants.map((participant) => participant.name).sort()).toEqual([
+    'Alice phi tiêu',
+    'Bob phi tiêu',
+  ]);
+  expect(game.participants.every((participant) => typeof participant.score === 'number')).toBe(
+    true,
+  );
+  expect(game.winnerSessionIds.length).toBeGreaterThanOrEqual(1);
+  expect(throwOrder).toEqual([aliceJoin.self.sessionId, bobJoin.self.sessionId]);
+  alice.close();
+  bob.close();
+});
+
+test('office shows Vietnam realtime clock and can play darts from the action menu', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await enter(page, 'Khách ném phi tiêu');
+  await expect(page.locator('#clock')).toHaveText(/^🕒 \d{2}:\d{2}:\d{2}$/);
+  await page.locator('#bAct').click();
+  await page.getByRole('button', { name: /Ném phi tiêu/ }).click();
+  await expect(page.locator('#dartsGame')).toBeVisible();
+  await expect(page.locator('#dartsResult')).toContainText(/thắng|Hoà/, { timeout: 10_000 });
+  await expect(page.locator('#dartsScores')).toContainText(/\d+ điểm/);
+});

@@ -35,6 +35,8 @@ Mở `http://localhost:3001`. Bố cục, thẻ và tối đa 200 tin Chat gần
 - **Điểm gọi khách:** khách có thể chọn “Gọi khách chốt đơn” để avatar tự đi đến điểm gọi khách và phát action gọi khách; action được đồng bộ realtime cho mọi người trong phòng.
 - **Chia chỗ tại điểm hoạt động:** mỗi điểm có nhiều slot quanh tâm. Người đến sau tự chọn slot trống, bỏ qua slot đang có người hoặc bị vật thể chặn; vì vậy 2–3 người hút thuốc/gọi khách cùng lúc không đứng trùng tọa độ.
 - **Chiếu nhậu:** admin có thể thêm, di chuyển hoặc xoay chiếu có mồi, thùng bia Larue, chai/lon Larue và đồ uống. Khách chọn “Ngồi chiếu & cụng ly” để nhận một trong sáu chỗ trống, ngồi xuống và lặp action cụng ly; đứng dậy hoặc di chuyển sẽ giải phóng chỗ.
+- **Đồng hồ realtime và chấm công:** đồng hồ hiển thị giờ Việt Nam (`Asia/Ho_Chi_Minh`). Layout cũ tự có máy chấm công; mỗi ngày lúc **17:30**, server lấy danh sách người đang online, xếp theo thứ tự vào phòng và lần lượt cho avatar đứng hàng bấm máy. Đến lượt có thể bấm nút chấm công; nếu không thao tác, lượt tự chuyển sau vài giây.
+- **Ném phi tiêu:** khách chọn “Ném phi tiêu” để đi đến bia. Server gom những người cùng chọn trong cửa sổ ngắn, lần lượt cho từng người ném với điểm ngẫu nhiên 0–100, đồng bộ bảng điểm và thông báo người thắng/hoà.
 - **Đánh vui:** chọn một người đang online từ danh sách mục tiêu; hai avatar phát hoạt ảnh đối kháng ngắn và đồng bộ qua server. Đây chỉ là hoạt ảnh vui, không có sát thương hay điểm số.
 - **Admin:** đăng nhập bằng `ADMIN_USERNAME` / `ADMIN_PASSWORD`, có thể thiết kế, lưu nháp, xuất bản bố cục và đặt thẻ cho người đang online.
 - Server xác thực token HMAC khi xuất bản bố cục hoặc cập nhật thẻ; nút frontend không đủ để tự nâng quyền.

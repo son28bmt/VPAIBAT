@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { Server } from 'socket.io';
-import type { Action, OfficeLayout, Peer } from '../src/types';
+import type { Action, AttendanceState, DartsState, OfficeLayout, Peer } from '../src/types';
 import { bearerToken, createAuth } from './auth';
 import { JsonStore } from './store';
 import { cleanName, cleanTag, cleanText, cleanUid, validateLayout } from './validation';
@@ -13,6 +13,8 @@ import type { CharacterAppearance } from '../src/character';
 import { normalizeCharacterAppearance } from '../src/character';
 import { canPlantGarden } from '../src/garden';
 import { getMats, matSeatIsFree, matSeats } from '../src/mat';
+import { attendanceDayKey, getAttendanceMachines, isAttendanceTime } from '../src/attendance';
+import { dartsWinnerIds, randomDartScore } from '../src/darts';
 
 try {
   process.loadEnvFile?.('.env');
@@ -142,6 +144,7 @@ const io = new Server(server, {
 
 interface Session {
   socketId: string;
+  joinedAt: number;
   uid: string;
   name: string;
   x: number;
@@ -157,6 +160,12 @@ interface Session {
 }
 
 const sessions = new Map<string, Session>();
+let attendanceState: AttendanceState | null = null;
+let dartsState: DartsState | null = null;
+let attendanceDay = '';
+let attendanceTurnTimer: ReturnType<typeof setTimeout> | undefined;
+let dartsJoinTimer: ReturnType<typeof setTimeout> | undefined;
+let dartsThrowTimer: ReturnType<typeof setTimeout> | undefined;
 
 function peerOf(session: Session): Peer {
   return {
@@ -180,11 +189,95 @@ function snapshotFor(session: Session) {
     layout: store.get().layout,
     tags: store.get().tags,
     garden: store.get().garden,
+    attendance: attendanceState,
+    darts: dartsState,
   };
 }
 
 function broadcastCount(): void {
   io.emit('presence:count', sessions.size);
+}
+
+function emitAttendance(): void {
+  io.emit('attendance:updated', attendanceState);
+}
+
+function emitDarts(): void {
+  io.emit('darts:updated', dartsState);
+}
+
+function nextAttendanceTurn(): void {
+  if (!attendanceState || attendanceState.phase !== 'checking') return;
+  clearTimeout(attendanceTurnTimer);
+  attendanceTurnTimer = setTimeout(() => {
+    if (!attendanceState || attendanceState.currentIndex === null) return;
+    const participant = attendanceState.participants[attendanceState.currentIndex];
+    if (participant) participant.checkedAt = Date.now();
+    const nextIndex = attendanceState.currentIndex + 1;
+    attendanceState.currentIndex =
+      nextIndex < attendanceState.participants.length ? nextIndex : null;
+    attendanceState.phase = attendanceState.currentIndex === null ? 'finished' : 'checking';
+    attendanceState.turnEndsAt = Date.now() + 3000;
+    attendanceState.updatedAt = Date.now();
+    emitAttendance();
+    nextAttendanceTurn();
+  }, 3000);
+}
+
+function startAttendance(): void {
+  const day = attendanceDayKey();
+  if (attendanceDay === day || !sessions.size) return;
+  const machine = getAttendanceMachines(store.get().layout)[0];
+  if (!machine) return;
+  attendanceDay = day;
+  const now = Date.now();
+  attendanceState = {
+    id: `attendance:${day}`,
+    day,
+    machineId: machine.id,
+    phase: 'checking',
+    participants: [...sessions.values()]
+      .sort((left, right) => left.joinedAt - right.joinedAt)
+      .map((session) => ({
+        sessionId: session.socketId,
+        uid: session.uid,
+        name: session.name,
+        checkedAt: null,
+      })),
+    currentIndex: 0,
+    startedAt: now,
+    turnEndsAt: now + 3000,
+    updatedAt: now,
+  };
+  emitAttendance();
+  nextAttendanceTurn();
+}
+
+function nextDartsThrow(): void {
+  if (!dartsState || dartsState.phase !== 'throwing') return;
+  const participant = dartsState.participants.find((item) => item.score === null);
+  if (!participant) {
+    dartsState.phase = 'finished';
+    dartsState.currentSessionId = null;
+    dartsState.winnerSessionIds = dartsWinnerIds(dartsState.participants);
+    dartsState.updatedAt = Date.now();
+    emitDarts();
+    return;
+  }
+  dartsState.currentSessionId = participant.sessionId;
+  dartsState.updatedAt = Date.now();
+  emitDarts();
+  clearTimeout(dartsThrowTimer);
+  dartsThrowTimer = setTimeout(() => {
+    if (!dartsState || dartsState.currentSessionId !== participant.sessionId) return;
+    const score = randomDartScore();
+    participant.score = score;
+    participant.thrownAt = Date.now();
+    dartsState.lastThrow = { sessionId: participant.sessionId, score, at: participant.thrownAt };
+    dartsState.updatedAt = participant.thrownAt;
+    emitDarts();
+    setTimeout(nextDartsThrow, 1100);
+  }, 1400);
 }
 
 function verifyAdmin(token: unknown): boolean {
@@ -213,6 +306,7 @@ io.on('connection', (socket) => {
       const name = cleanName(payload?.name);
       const session: Session = {
         socketId: socket.id,
+        joinedAt: Date.now(),
         uid,
         name,
         x: 0,
@@ -272,6 +366,101 @@ io.on('connection', (socket) => {
     socket.broadcast.emit('peer:update', peerOf(session));
   });
 
+  socket.on('attendance:checkin', (_payload: unknown, ack?: Acknowledge) => {
+    const session = sessions.get(socket.id);
+    const currentIndex = attendanceState?.currentIndex;
+    const participant =
+      currentIndex === null || currentIndex === undefined
+        ? undefined
+        : attendanceState?.participants[currentIndex];
+    if (!session || !attendanceState || attendanceState.phase !== 'checking') {
+      ack?.({ ok: false, error: 'Hiện chưa đến giờ chấm công.' });
+      return;
+    }
+    if (!participant || participant.sessionId !== session.socketId) {
+      ack?.({ ok: false, error: 'Hãy chờ đến lượt của bạn.' });
+      return;
+    }
+    if (!participant.checkedAt) participant.checkedAt = Date.now();
+    attendanceState.updatedAt = Date.now();
+    emitAttendance();
+    clearTimeout(attendanceTurnTimer);
+    attendanceTurnTimer = setTimeout(() => {
+      if (!attendanceState || attendanceState.currentIndex === null) return;
+      const nextIndex = attendanceState.currentIndex + 1;
+      attendanceState.currentIndex =
+        nextIndex < attendanceState.participants.length ? nextIndex : null;
+      attendanceState.phase = attendanceState.currentIndex === null ? 'finished' : 'checking';
+      attendanceState.turnEndsAt = Date.now() + 3000;
+      attendanceState.updatedAt = Date.now();
+      emitAttendance();
+      nextAttendanceTurn();
+    }, 800);
+    ack?.({ ok: true, state: attendanceState });
+  });
+
+  socket.on('darts:start', (payload: { boardId?: unknown }, ack?: Acknowledge) => {
+    const session = sessions.get(socket.id);
+    if (!session) {
+      ack?.({ ok: false, error: 'Bạn cần vào văn phòng trước khi ném phi tiêu.' });
+      return;
+    }
+    const boardId = typeof payload?.boardId === 'string' ? payload.boardId.slice(0, 60) : 'dart';
+    if (dartsState && dartsState.phase !== 'finished') {
+      if (dartsState.phase !== 'joining') {
+        ack?.({ ok: false, error: 'Ván phi tiêu đang diễn ra, hãy chờ ván sau.' });
+        return;
+      }
+      if (
+        !dartsState.participants.some((participant) => participant.sessionId === session.socketId)
+      ) {
+        dartsState.participants.push({
+          sessionId: session.socketId,
+          uid: session.uid,
+          name: session.name,
+          score: null,
+          thrownAt: null,
+        });
+        dartsState.updatedAt = Date.now();
+        emitDarts();
+      }
+      ack?.({ ok: true, state: dartsState });
+      return;
+    }
+    const now = Date.now();
+    dartsState = {
+      id: `darts:${now}:${session.socketId}`,
+      boardId,
+      phase: 'joining',
+      participants: [
+        {
+          sessionId: session.socketId,
+          uid: session.uid,
+          name: session.name,
+          score: null,
+          thrownAt: null,
+        },
+      ],
+      currentSessionId: null,
+      joinEndsAt: now + 1800,
+      startedAt: now,
+      updatedAt: now,
+      lastThrow: null,
+      winnerSessionIds: [],
+    };
+    clearTimeout(dartsJoinTimer);
+    dartsJoinTimer = setTimeout(() => {
+      if (!dartsState || dartsState.phase !== 'joining') return;
+      dartsState.phase = 'throwing';
+      dartsState.startedAt = Date.now();
+      dartsState.updatedAt = Date.now();
+      emitDarts();
+      nextDartsThrow();
+    }, 1800);
+    emitDarts();
+    ack?.({ ok: true, state: dartsState });
+  });
+
   socket.on(
     'presence',
     (payload: { x?: unknown; z?: unknown; ry?: unknown; seat?: unknown; action?: unknown }) => {
@@ -305,6 +494,8 @@ io.on('connection', (socket) => {
         payload?.action === 'drink' ||
         payload?.action === 'smoke' ||
         payload?.action === 'call' ||
+        payload?.action === 'attend' ||
+        payload?.action === 'darts' ||
         (payload?.action === 'cheers' && session.matSeat === requestedSeat && !!requestedSeat)
           ? payload.action
           : null;
@@ -524,11 +715,39 @@ io.on('connection', (socket) => {
   );
 
   socket.on('disconnect', () => {
+    if (attendanceState?.phase === 'checking') {
+      const current = attendanceState.participants[attendanceState.currentIndex ?? -1];
+      if (current?.sessionId === socket.id) {
+        current.checkedAt = Date.now();
+        attendanceState.currentIndex = Math.min(
+          (attendanceState.currentIndex ?? 0) + 1,
+          attendanceState.participants.length,
+        );
+        if (attendanceState.currentIndex >= attendanceState.participants.length) {
+          attendanceState.currentIndex = null;
+          attendanceState.phase = 'finished';
+        }
+        attendanceState.updatedAt = Date.now();
+        emitAttendance();
+        nextAttendanceTurn();
+      }
+    }
+    if (dartsState?.phase === 'joining') {
+      dartsState.participants = dartsState.participants.filter(
+        (participant) => participant.sessionId !== socket.id,
+      );
+      dartsState.updatedAt = Date.now();
+      emitDarts();
+    }
     sessions.delete(socket.id);
     socket.broadcast.emit('peer:leave', { sessionId: socket.id });
     broadcastCount();
   });
 });
+
+setInterval(() => {
+  if (isAttendanceTime()) startAttendance();
+}, 1000).unref();
 
 server.listen(port, host, () => {
   console.log(`[aibat] Server listening on http://${host}:${port}`);

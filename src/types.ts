@@ -7,6 +7,7 @@ export const ITEM_TYPES = [
   'plant',
   'garden',
   'water',
+  'attendance',
   'mat',
   'cabinet',
   'shelf',
@@ -27,7 +28,8 @@ export const ITEM_TYPES = [
   'spot',
 ] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
-export type Action = 'dance' | 'pray' | 'poo' | 'drink' | 'smoke' | 'call' | 'cheers' | 'fight';
+export type Action =
+  'dance' | 'pray' | 'poo' | 'drink' | 'smoke' | 'call' | 'cheers' | 'fight' | 'attend' | 'darts';
 export interface OfficeItem {
   id: string;
   t: ItemType;
@@ -73,6 +75,8 @@ export interface Snapshot {
   layout: OfficeLayout | null;
   tags: Record<string, string>;
   garden: GardenState;
+  attendance: AttendanceState | null;
+  darts: DartsState | null;
 }
 export interface GardenState {
   plantedAt: number | null;
@@ -83,6 +87,42 @@ export interface FightEvent {
   targetSessionId: string;
   at: number;
   duration: number;
+}
+export interface AttendanceParticipant {
+  sessionId: string;
+  uid: string;
+  name: string;
+  checkedAt: number | null;
+}
+export interface AttendanceState {
+  id: string;
+  day: string;
+  machineId: string;
+  phase: 'checking' | 'finished';
+  participants: AttendanceParticipant[];
+  currentIndex: number | null;
+  startedAt: number;
+  turnEndsAt: number;
+  updatedAt: number;
+}
+export interface DartsParticipant {
+  sessionId: string;
+  uid: string;
+  name: string;
+  score: number | null;
+  thrownAt: number | null;
+}
+export interface DartsState {
+  id: string;
+  boardId: string;
+  phase: 'joining' | 'throwing' | 'finished';
+  participants: DartsParticipant[];
+  currentSessionId: string | null;
+  joinEndsAt: number;
+  startedAt: number;
+  updatedAt: number;
+  lastThrow: { sessionId: string; score: number; at: number } | null;
+  winnerSessionIds: string[];
 }
 export type Result<T = undefined> =
   { ok: true; data: T } | { ok: false; error: string; code?: string };

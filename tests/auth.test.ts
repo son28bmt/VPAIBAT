@@ -6,6 +6,15 @@ import { DEFAULT_CHARACTER_APPEARANCE, normalizeCharacterAppearance } from '../s
 import { chooseActionSlot } from '../src/action-slots';
 import { GARDEN_LIFETIME_MS, canPlantGarden, gardenStageAt } from '../src/garden';
 import { DEFAULT_MAT, getMats, matSeats } from '../src/mat';
+import {
+  DEFAULT_ATTENDANCE,
+  attendanceDayKey,
+  attendanceExitSlot,
+  attendanceLineSlots,
+  getAttendanceMachines,
+  isAttendanceTime,
+} from '../src/attendance';
+import { dartsWinnerIds, randomDartScore } from '../src/darts';
 
 test('admin token is signed, expires and can be revoked', () => {
   const auth = createAuth({
@@ -67,6 +76,13 @@ test('layout validation rejects invalid object type and clamps valid room dimens
   });
   assert.equal(drinkingMat?.schemaVersion, 4);
   assert.equal(drinkingMat?.items[0].t, 'mat');
+  const officeClock = validateLayout({
+    schemaVersion: 5,
+    room: [14, 14],
+    items: [{ id: 'clock', t: 'attendance', x: 6.6, z: 4.3, r: 3 }],
+  });
+  assert.equal(officeClock?.schemaVersion, 5);
+  assert.equal(officeClock?.items[0].t, 'attendance');
   const legacyLayout = validateLayout({ room: [14, 14], items: [] });
   assert.equal(legacyLayout?.schemaVersion, 1);
   const currentLayoutWithoutGarden = validateLayout({
@@ -127,4 +143,39 @@ test('mat seats are distinct and available to three guests', () => {
         Math.hypot(seats[index].x - seats[other].x, seats[index].z - seats[other].z) >= 1.3,
       );
   assert.equal(getMats(null).length, 1);
+});
+
+test('attendance uses 17:30 Vietnam time and creates an ordered, separate line', () => {
+  const before = new Date('2026-01-01T10:29:59.000Z');
+  const checkIn = new Date('2026-01-01T10:30:00.000Z');
+  assert.equal(attendanceDayKey(checkIn), '2026-01-01');
+  assert.equal(isAttendanceTime(before), false);
+  assert.equal(isAttendanceTime(checkIn), true);
+  assert.equal(getAttendanceMachines(null)[0].t, 'attendance');
+  const slots = attendanceLineSlots(DEFAULT_ATTENDANCE, 3);
+  assert.equal(slots.length, 3);
+  for (let index = 0; index < slots.length; index++)
+    for (let other = index + 1; other < slots.length; other++)
+      assert.ok(
+        Math.hypot(slots[index].x - slots[other].x, slots[index].z - slots[other].z) >= 0.8,
+      );
+  const exit = attendanceExitSlot(DEFAULT_ATTENDANCE, 1);
+  assert.ok(Math.hypot(exit.x - slots[0].x, exit.z - slots[0].z) >= 0.6);
+});
+
+test('darts score stays in range and reports every tied winner', () => {
+  assert.equal(
+    randomDartScore(() => 0),
+    0,
+  );
+  assert.equal(
+    randomDartScore(() => 0.999999),
+    100,
+  );
+  const winners = dartsWinnerIds([
+    { sessionId: 'one', uid: 'one', name: 'Một', score: 87, thrownAt: 1 },
+    { sessionId: 'two', uid: 'two', name: 'Hai', score: 100, thrownAt: 2 },
+    { sessionId: 'three', uid: 'three', name: 'Ba', score: 100, thrownAt: 3 },
+  ]);
+  assert.deepEqual(winners, ['two', 'three']);
 });

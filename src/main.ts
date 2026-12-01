@@ -1,11 +1,14 @@
 import './styles.css';
 import { AuthController } from './features/auth';
+import { AttendanceController } from './features/attendance';
 import { AppearanceController } from './features/appearance';
 import { ChatController } from './features/chat';
+import { DartsController } from './features/darts';
 import { createOffice } from './office/OfficeWorld';
 import { OfficeConnection } from './services/realtime';
 import { guestId } from './services/storage';
 import type { GardenState, OfficeLayout, Peer, Snapshot } from './types';
+import { formatVietnamTime } from './attendance';
 import { el, toast } from './ui/dom';
 import { EditorController } from './ui/editor';
 
@@ -39,6 +42,16 @@ const world = createOffice({
   },
   onReserveMatSeat: (matId, seatIds) => connection.reserveMatSeat(matId, seatIds),
   onReleaseMatSeat: (seatId) => connection.releaseMatSeat(seatId),
+  onStartDarts: async (boardId) => {
+    try {
+      return await connection.startDarts(boardId);
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : 'Mất kết nối server.',
+      };
+    }
+  },
 });
 const peers = new Map<string, Peer>();
 let self: Peer | null = null;
@@ -69,6 +82,12 @@ const auth = new AuthController({
   },
 });
 editor = new EditorController(world, connection, auth);
+const attendanceController = new AttendanceController(
+  connection,
+  world,
+  () => connection.socket.id || '',
+);
+const dartsController = new DartsController(world, () => connection.socket.id || '');
 appearanceController = new AppearanceController((appearance) => {
   world.setAppearance(appearance);
   connection.setAppearance(appearance);
@@ -108,6 +127,8 @@ connection.socket.on('init', (snapshot: Snapshot) => {
   tags = snapshot.tags;
   world.setTags(tags);
   world.setGarden(snapshot.garden);
+  attendanceController.update(snapshot.attendance);
+  dartsController.update(snapshot.darts);
   if (snapshot.layout) editor?.received(snapshot.layout);
   syncPeers(true);
   updateStatus();
@@ -137,6 +158,8 @@ connection.socket.on('tags:updated', (value: Record<string, string>) => {
   if (!el('adm').hidden) renderTags();
 });
 connection.socket.on('garden:updated', (garden: GardenState) => world.setGarden(garden));
+connection.socket.on('attendance:updated', (state) => attendanceController.update(state));
+connection.socket.on('darts:updated', (state) => dartsController.update(state));
 connection.socket.on('fight:started', (event) => {
   if (connection.socket.id) world.startFight(event, connection.socket.id);
 });
@@ -147,6 +170,8 @@ connection.socket.on('mat:unavailable', () => {
 connection.socket.on('disconnect', () => {
   online = false;
   peers.clear();
+  attendanceController.update(null);
+  dartsController.update(null);
   syncPeers();
   updateStatus();
 });
@@ -211,6 +236,11 @@ function renderTags(): void {
 }
 
 updateStatus();
+const updateClock = () => {
+  el('clock').textContent = `🕒 ${formatVietnamTime()}`;
+};
+updateClock();
+const clockInterval = window.setInterval(updateClock, 1000);
 window.addEventListener('pagehide', () => connection.socket.disconnect());
 window.addEventListener('pageshow', (event) => {
   if (event.persisted && auth.entered && appearanceController)
@@ -218,6 +248,7 @@ window.addEventListener('pageshow', (event) => {
 });
 if (import.meta.hot)
   import.meta.hot.dispose(() => {
+    window.clearInterval(clockInterval);
     world.destroy();
     connection.socket.disconnect();
   });

@@ -10,6 +10,7 @@
     <canvas id="c" aria-label="Văn phòng 3D"></canvas>
     <header id="top">
       <span id="st" role="status">Đang khởi tạo văn phòng…</span>
+      <span id="clock" aria-label="Giờ Việt Nam">--:--:--</span>
       <button id="bUser" title="Quản trị viên">👤 Khách</button>
       <button id="bEdit" hidden>🛠 Thiết kế</button>
       <button id="bAdmin" hidden>🏷 Thẻ</button>
@@ -100,6 +101,22 @@
         <b>Chọn người để đánh vui</b><button id="xFight" aria-label="Đóng chọn người">✕</button>
       </div>
       <div id="fightTargetList"></div>
+    </section>
+    <section id="attendance" class="game-panel" hidden aria-label="Xếp hàng chấm công">
+      <div class="panel-head">
+        <b>🪪 Chấm công 17:30</b><button id="xAttendance" aria-label="Đóng chấm công">✕</button>
+      </div>
+      <p id="attendanceStatus"></p>
+      <ol id="attendanceQueue"></ol>
+      <button id="bCheckin" class="p" disabled>⏳ Chờ đến lượt</button>
+    </section>
+    <section id="dartsGame" class="game-panel darts-game" hidden aria-label="Kết quả phi tiêu">
+      <div class="panel-head">
+        <b>🎯 Thi ném phi tiêu</b><button id="xDarts" aria-label="Đóng bảng điểm">✕</button>
+      </div>
+      <p id="dartsStatus"></p>
+      <ol id="dartsScores"></ol>
+      <b id="dartsResult"></b>
     </section>
     <div id="toast" role="status"></div>
     <div id="gate" class="overlay">

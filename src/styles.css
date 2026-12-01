@@ -96,6 +96,14 @@ canvas#c {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+#clock {
+  flex: 0 0 auto;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--card);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
 #bUser {
   max-width: 140px;
   white-space: nowrap;
@@ -251,6 +259,34 @@ body.not-entered #joy {
 #fightTargetList button {
   width: 100%;
   text-align: left;
+}
+.game-panel {
+  position: fixed;
+  z-index: 12;
+  top: 104px;
+  left: 8px;
+  width: min(340px, calc(100vw - 16px));
+  max-height: min(60vh, 460px);
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--bd);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 8px 28px #0003;
+}
+.game-panel p {
+  margin: 8px 0;
+}
+.game-panel ol {
+  margin: 6px 0 10px;
+  padding-left: 28px;
+}
+.game-panel li {
+  padding: 3px 0;
+}
+.darts-game {
+  left: auto;
+  right: 8px;
 }
 .style-panel {
   height: auto;
