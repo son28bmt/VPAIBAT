@@ -519,7 +519,12 @@ export function createScene(options) {
         cyl(0.075, 0.11, 0xc88b32, x, 0.37, 1.05, g);
       });
 
-      const beerBottle = (x, z, rotation = 0, label = 0xf4c542) => {
+      const larueLabel = () =>
+        tp(0.14, 0.095, 0, -0.04, 0.083, 0, '#f7f3df', [
+          ['LARUE', 38, '#c1282d', 40],
+          ['BEER', 18, '#176b45', 72],
+        ]);
+      const beerBottle = (x, z, rotation = 0) => {
         const bottle = new T.Group();
         bottle.position.set(x, 0.18, z);
         bottle.rotation.y = rotation;
@@ -541,21 +546,21 @@ export function createScene(options) {
         );
         cap.position.y = 0.365;
         bottle.add(cap);
-        const band = new T.Mesh(
-          new T.CylinderGeometry(0.082, 0.082, 0.1, 10),
-          new T.MeshStandardMaterial({ color: label, roughness: 0.5 }),
-        );
-        band.position.y = -0.04;
-        bottle.add(band);
+        bottle.add(larueLabel());
         g.add(bottle);
       };
-      const beerCan = (x, z, color = 0xe2b72c) => {
-        const can = cyl(0.075, 0.28, color, x, 0.2, z, g);
+      const beerCan = (x, z) => {
+        const can = cyl(0.075, 0.28, 0x176b45, x, 0.2, z, g);
         const top = cyl(0.062, 0.008, 0xe9ecef, x, 0.344, z, g);
         top.castShadow = can.castShadow = true;
+        const label = tp(0.14, 0.12, x, 0.2, z + 0.077, 0, '#f7f3df', [
+          ['LARUE', 34, '#c1282d', 43],
+          ['BEER', 16, '#176b45', 80],
+        ]);
+        g.add(label);
       };
 
-      // Thùng bia cạnh chiếu: khung gỗ và 12 chai xếp 3 × 4.
+      // Thùng bia Larue cạnh chiếu: khung gỗ và 12 chai xếp 3 × 4.
       b(1.05, 0.1, 0.82, 0x7c4828, -2.58, 0.08, 0);
       b(1.05, 0.38, 0.06, 0x93562e, -2.58, 0.26, -0.38);
       b(1.05, 0.38, 0.06, 0x93562e, -2.58, 0.26, 0.38);
@@ -563,7 +568,12 @@ export function createScene(options) {
       b(0.06, 0.38, 0.82, 0x93562e, -2.08, 0.26, 0);
       for (let row = 0; row < 3; row++)
         for (let column = 0; column < 4; column++)
-          beerBottle(-2.91 + column * 0.22, -0.22 + row * 0.22, 0, 0xf3c842);
+          beerBottle(-2.91 + column * 0.22, -0.22 + row * 0.22);
+      const crateLabel = tp(0.78, 0.18, -2.58, 0.28, -0.415, Math.PI, '#f7f3df', [
+        ['LARUE', 65, '#c1282d', 75],
+        ['BEER', 25, '#176b45', 130],
+      ]);
+      g.add(crateLabel);
 
       // Chai/lon bia quanh mép chiếu, tránh sáu đệm ngồi.
       [
@@ -577,7 +587,7 @@ export function createScene(options) {
         [0.68, -1.42],
         [-0.68, 1.42],
         [0.68, 1.42],
-      ].forEach(([x, z], index) => beerCan(x, z, index % 2 ? 0xd84935 : 0xe2b72c));
+      ].forEach(([x, z]) => beerCan(x, z));
     },
     cabinet: (g) => {
       const b = bxg(g);
