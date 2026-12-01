@@ -83,6 +83,13 @@ test('layout validation rejects invalid object type and clamps valid room dimens
   });
   assert.equal(officeClock?.schemaVersion, 5);
   assert.equal(officeClock?.items[0].t, 'attendance');
+  const partyBackdrop = validateLayout({
+    schemaVersion: 6,
+    room: [14, 14],
+    items: [{ id: 'party', t: 'partyBackdrop', x: 0, z: -7, r: 0 }],
+  });
+  assert.equal(partyBackdrop?.schemaVersion, 6);
+  assert.equal(partyBackdrop?.items[0].t, 'partyBackdrop');
   const legacyLayout = validateLayout({ room: [14, 14], items: [] });
   assert.equal(legacyLayout?.schemaVersion, 1);
   const currentLayoutWithoutGarden = validateLayout({

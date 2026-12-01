@@ -57,8 +57,11 @@ test('server enforces admin authorization for publishing layout', async ({ page 
   await expect(page.getByRole('button', { name: /Thiết kế/ })).toBeVisible();
   await page.getByRole('button', { name: /Thiết kế/ }).click();
   await page.getByRole('button', { name: '+ Vườn ươm' }).click();
+  await expect(page.getByRole('button', { name: /Backdrop Year End Party/ })).toBeVisible();
+  await page.getByRole('button', { name: /Backdrop Year End Party/ }).click();
   await page.getByRole('button', { name: 'Xuất bản' }).click();
   await expect(page.getByText('Đã xuất bản bố cục cho cả văn phòng.')).toBeVisible();
+  await page.screenshot({ path: 'test-results/party-backdrop.png' });
 });
 
 test('a forged admin token cannot publish layout over the socket', async () => {

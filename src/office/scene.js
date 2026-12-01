@@ -51,7 +51,7 @@ export function createScene(options) {
   function getLayout() {
     return {
       version: editing ? editBaseVersion : serverVersion,
-      schemaVersion: 5,
+      schemaVersion: 6,
       room: [RW, RD],
       items: structuredClone(LY),
     };
@@ -354,9 +354,11 @@ export function createScene(options) {
     localSessionId = '',
     attendanceClockText = '',
     lastDartBubbleAt = 0;
+  const partyLights = [];
   sc.add(fg);
   const SZ = {
     desk: (l) => [l, 1.4],
+    partyBackdrop: () => [6.2, 1.1],
     table: (l) => [l, 1.4],
     cabinet: () => [2.8, 0.8],
     attendance: () => [0.7, 0.5],
@@ -394,6 +396,7 @@ export function createScene(options) {
     win: 'Cửa sổ',
     ac: 'Máy lạnh',
     dart: 'Bia phi tiêu',
+    partyBackdrop: '✨ Backdrop Year End Party',
     pillar: 'Cột',
     potty: 'Cái bô',
   };
@@ -730,6 +733,136 @@ export function createScene(options) {
         g.add(ring);
       });
     },
+    partyBackdrop: (g) => {
+      const width = 5.8,
+        height = 3.25,
+        b = bxg(g);
+      b(width + 0.18, height + 0.18, 0.1, 0xf4ead5, 0, 1.85, 0);
+      b(width, height, 0.045, 0x10217e, 0, 1.85, 0.066);
+
+      const key = 'party-backdrop-v1';
+      if (!TPC[key]) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1024;
+        canvas.height = 574;
+        const context = canvas.getContext('2d');
+        const gradient = context.createLinearGradient(0, 0, 1024, 574);
+        gradient.addColorStop(0, '#09227f');
+        gradient.addColorStop(0.52, '#1a208c');
+        gradient.addColorStop(1, '#5e1eb5');
+        context.fillStyle = gradient;
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        const glow = context.createRadialGradient(512, 430, 20, 512, 430, 540);
+        glow.addColorStop(0, 'rgba(250,121,34,.92)');
+        glow.addColorStop(0.34, 'rgba(184,76,235,.46)');
+        glow.addColorStop(1, 'rgba(10,24,111,0)');
+        context.fillStyle = glow;
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        for (let index = 0; index < 32; index++) {
+          const x = ((index * 157 + 67) % 980) + 22;
+          const y = ((index * 71 + 43) % 390) + 20;
+          context.fillStyle = index % 4 === 0 ? '#ffd95a' : '#ffffff';
+          context.beginPath();
+          context.arc(x, y, 2 + (index % 3) * 2, 0, Math.PI * 2);
+          context.fill();
+        }
+        context.textAlign = 'left';
+        context.font = 'bold 42px system-ui,sans-serif';
+        context.fillStyle = '#ffffff';
+        context.fillText('▲ AIBAT', 72, 83);
+        context.textAlign = 'center';
+        context.font = 'bold 76px system-ui,sans-serif';
+        context.fillStyle = '#ffffff';
+        context.fillText('YEAR END', 512, 244);
+        context.font = 'bold 112px system-ui,sans-serif';
+        context.lineWidth = 10;
+        context.strokeStyle = '#99500d';
+        context.strokeText('PARTY', 512, 362);
+        const gold = context.createLinearGradient(0, 285, 0, 385);
+        gold.addColorStop(0, '#fff2a2');
+        gold.addColorStop(0.48, '#ffc843');
+        gold.addColorStop(1, '#df7f19');
+        context.fillStyle = gold;
+        context.fillText('PARTY', 512, 362);
+        context.font = 'bold 76px system-ui,sans-serif';
+        context.fillStyle = '#ffd451';
+        context.fillText('🏆', 512, 142);
+        TPC[key] = new T.CanvasTexture(canvas);
+      }
+      const banner = new T.Mesh(
+        new T.PlaneGeometry(width - 0.12, height - 0.12),
+        new T.MeshBasicMaterial({ map: TPC[key] }),
+      );
+      banner.position.set(0, 1.85, 0.092);
+      g.add(banner);
+
+      const balloon = (x, y, color, scale = 1) => {
+        const mesh = new T.Mesh(
+          new T.SphereGeometry(0.18 * scale, 14, 10),
+          new T.MeshStandardMaterial({ color, metalness: 0.25, roughness: 0.27 }),
+        );
+        mesh.position.set(x, y, 0.18);
+        mesh.scale.set(0.86, 1.18, 0.75);
+        mesh.castShadow = true;
+        g.add(mesh);
+        const string = new T.Mesh(
+          new T.CylinderGeometry(0.006, 0.006, 0.42 * scale, 5),
+          new T.MeshBasicMaterial({ color: 0xf2dfbd }),
+        );
+        string.position.set(x, y - 0.29 * scale, 0.16);
+        string.rotation.z = x < 0 ? 0.09 : -0.09;
+        g.add(string);
+      };
+      [-2.55, -2.25, -1.98, 1.98, 2.25, 2.55].forEach((x, index) =>
+        balloon(x, 2.1 + (index % 3) * 0.32, [0x1a51c8, 0xffffff, 0xd39c28][index % 3], 1.1),
+      );
+      [-2.42, 2.42].forEach((x) => {
+        balloon(x, 0.68, 0x1b57c7, 0.8);
+        balloon(x + (x < 0 ? 0.2 : -0.2), 0.97, 0xd19d2e, 0.7);
+      });
+
+      b(3.25, 0.28, 0.85, 0xb51d17, 0, 0.19, 0.63);
+      b(2.9, 0.12, 0.75, 0xe13d1f, 0, 0.37, 0.58);
+      b(3.65, 0.05, 0.98, 0xd62a1d, 0, 0.05, 0.67);
+      b(1.05, 0.85, 0.55, 0xf7f7f2, 2.1, 0.43, 0.52);
+      b(1.18, 0.07, 0.65, 0xffffff, 2.1, 0.89, 0.52);
+      [-0.32, 0, 0.32].forEach((offset, index) => {
+        b(
+          0.2,
+          0.24 + index * 0.06,
+          0.22,
+          [0x2b69db, 0xe4b52c, 0xc43036][index],
+          2.1 + offset,
+          1.06,
+          0.5,
+        );
+        b(0.04, 0.28 + index * 0.06, 0.23, 0xffdf6e, 2.1 + offset, 1.09, 0.38);
+      });
+      [-2.57, 2.57, -1.55, 1.55, 0].forEach((x, index) => {
+        const light = new T.Mesh(
+          new T.SphereGeometry(0.05, 10, 8),
+          new T.MeshStandardMaterial({
+            color: 0xffd25c,
+            emissive: 0xff9f1c,
+            emissiveIntensity: 1.7,
+          }),
+        );
+        light.position.set(x, 3.46, 0.18);
+        light.userData.partyPhase = index * 0.8;
+        partyLights.push(light);
+        g.add(light);
+      });
+      for (let index = 0; index < 12; index++) {
+        const sparkle = new T.Mesh(
+          new T.SphereGeometry(0.026 + (index % 2) * 0.014, 6, 5),
+          new T.MeshBasicMaterial({ color: index % 2 ? 0xffe16a : 0xffffff }),
+        );
+        sparkle.position.set(-2.1 + ((index * 1.27) % 4.25), 0.85 + ((index * 0.61) % 2.25), 0.16);
+        sparkle.userData.partyPhase = index * 0.65;
+        partyLights.push(sparkle);
+        g.add(sparkle);
+      }
+    },
     pillar: (g) => bxg(g)(0.7, 3.5, 0.7, W, 0, 1.75, 0),
     wall: (g, it) => {
       const h = it.h || 3;
@@ -802,7 +935,7 @@ export function createScene(options) {
     disposeObject(fg);
     fg = new T.Group();
     sc.add(fg);
-    OB.length = SEATS.length = CH.length = INT.length = IM.length = 0;
+    OB.length = SEATS.length = CH.length = INT.length = IM.length = partyLights.length = 0;
     GARDEN_HITS.length = ATTENDANCE_HITS.length = gardenViews.length = 0;
     OB0.forEach((o) => OB.push(o));
     LY.forEach((it) => {
@@ -1596,6 +1729,12 @@ export function createScene(options) {
       texture.needsUpdate = true;
     });
     attendanceClockText = clockText;
+    for (const light of partyLights) {
+      const pulse = 0.62 + Math.max(0, Math.sin(t * 0.0045 + light.userData.partyPhase)) * 0.75;
+      if (light.material?.emissive) light.material.emissiveIntensity = pulse * 1.8;
+      else if (light.material) light.material.opacity = 0.45 + pulse * 0.55;
+      light.scale.setScalar(0.75 + pulse * 0.45);
+    }
     const pc = Math.cos(0.6),
       ps = Math.sin(0.6);
     cam.position.set(P.x + Math.sin(yaw) * pc * D, 1.4 + ps * D, P.z + Math.cos(yaw) * pc * D);
@@ -1723,7 +1862,19 @@ export function createScene(options) {
     }
   };
   function snapW(i) {
-    if (!['poster', 'logo', 'wcsign', 'win', 'ac', 'dart', 'attendance', 'door'].includes(i.t))
+    if (
+      ![
+        'poster',
+        'logo',
+        'wcsign',
+        'win',
+        'ac',
+        'dart',
+        'attendance',
+        'partyBackdrop',
+        'door',
+      ].includes(i.t)
+    )
       return;
     if (i.z < -6.1) {
       i.z = -7;

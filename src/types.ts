@@ -23,6 +23,7 @@ export const ITEM_TYPES = [
   'win',
   'ac',
   'dart',
+  'partyBackdrop',
   'pillar',
   'potty',
   'spot',

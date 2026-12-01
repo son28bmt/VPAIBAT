@@ -24,6 +24,7 @@ const TYPES = new Set([
   'win',
   'ac',
   'dart',
+  'partyBackdrop',
   'pillar',
   'potty',
   'spot',
@@ -116,7 +117,7 @@ export function validateLayout(input: unknown): OfficeLayout | null {
 
   return {
     version: finite(raw.version, Date.now(), 0, Number.MAX_SAFE_INTEGER),
-    schemaVersion: finite(raw.schemaVersion, 1, 1, 5),
+    schemaVersion: finite(raw.schemaVersion, 1, 1, 6),
     room,
     items,
     updatedAt: finite(raw.updatedAt, Date.now(), 0, Number.MAX_SAFE_INTEGER),
