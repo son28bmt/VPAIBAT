@@ -5,6 +5,7 @@ export const ITEM_TYPES = [
   'chair',
   'table',
   'plant',
+  'garden',
   'water',
   'cabinet',
   'shelf',
@@ -25,7 +26,7 @@ export const ITEM_TYPES = [
   'spot',
 ] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
-export type Action = 'dance' | 'pray' | 'poo' | 'drink' | 'fight';
+export type Action = 'dance' | 'pray' | 'poo' | 'drink' | 'smoke' | 'call' | 'fight';
 export interface OfficeItem {
   id: string;
   t: ItemType;
@@ -38,6 +39,7 @@ export interface OfficeItem {
 }
 export interface OfficeLayout {
   version: number;
+  schemaVersion: number;
   room: [number, number];
   items: OfficeItem[];
   updatedAt?: number;

@@ -248,7 +248,9 @@ io.on('connection', (socket) => {
         payload?.action === 'dance' ||
         payload?.action === 'pray' ||
         payload?.action === 'poo' ||
-        payload?.action === 'drink'
+        payload?.action === 'drink' ||
+        payload?.action === 'smoke' ||
+        payload?.action === 'call'
           ? payload.action
           : null;
       socket.broadcast.emit('peer:update', peerOf(session));

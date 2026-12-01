@@ -29,8 +29,11 @@ Mở `http://localhost:3001`. Bố cục, thẻ và tối đa 200 tin Chat gần
 ## Vai trò
 
 - **Khách:** nhập tên, đi lại, hoạt động, ngồi ghế, Chat và tự đổi màu áo/quần/da/tóc cùng phụ kiện avatar. Ngoại hình được lưu ở trình duyệt và đồng bộ với người đang online; không cần đăng ký hay mật khẩu.
-- **Khu vườn cộng đồng:** gieo hạt, quan sát cây chuyển qua hạt (0–6 giờ), mầm (6–24 giờ), trưởng thành (24–60 giờ), héo (60–72 giờ) rồi chết sau 3 ngày. Trạng thái và thời điểm trồng được lưu trên server, đồng bộ cho mọi người; cây chết có thể gieo lứa mới.
+- **Khu vườn cộng đồng:** gieo hạt, quan sát cây chuyển qua hạt (0–6 giờ), mầm (6–24 giờ), trưởng thành (24–60 giờ), héo (60–72 giờ) rồi chết sau 3 ngày. Trạng thái và thời điểm trồng được lưu trên server, đồng bộ cho mọi người; cây chết có thể gieo lứa mới. Admin có thể kéo, xoay, nhân đôi hoặc xoá luống như các vật thể bố cục khác.
 - **Bình nước:** khách có thể chọn “Rót nước uống” để avatar tự đi đến máy và uống; admin có thể thêm hoặc di chuyển bình nước trong trình thiết kế.
+- **Điểm hút thuốc:** khách có thể chọn “Hút thuốc” để avatar tự đi đến điểm hút thuốc và phát action hút thuốc; admin có thể thêm, kéo, xoay hoặc xoá điểm trong trình thiết kế.
+- **Điểm gọi khách:** khách có thể chọn “Gọi khách chốt đơn” để avatar tự đi đến điểm gọi khách và phát action gọi khách; action được đồng bộ realtime cho mọi người trong phòng.
+- **Chia chỗ tại điểm hoạt động:** mỗi điểm có nhiều slot quanh tâm. Người đến sau tự chọn slot trống, bỏ qua slot đang có người hoặc bị vật thể chặn; vì vậy 2–3 người hút thuốc/gọi khách cùng lúc không đứng trùng tọa độ.
 - **Đánh vui:** chọn một người đang online từ danh sách mục tiêu; hai avatar phát hoạt ảnh đối kháng ngắn và đồng bộ qua server. Đây chỉ là hoạt ảnh vui, không có sát thương hay điểm số.
 - **Admin:** đăng nhập bằng `ADMIN_USERNAME` / `ADMIN_PASSWORD`, có thể thiết kế, lưu nháp, xuất bản bố cục và đặt thẻ cho người đang online.
 - Server xác thực token HMAC khi xuất bản bố cục hoặc cập nhật thẻ; nút frontend không đủ để tự nâng quyền.

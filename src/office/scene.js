@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { chooseActionSlot } from '../action-slots';
 import { GARDEN_STAGE_LABELS, gardenStageAt } from '../garden';
 
 // The original renderer is kept as a JavaScript module during the gradual TypeScript migration.
@@ -42,6 +43,7 @@ export function createScene(options) {
   function getLayout() {
     return {
       version: editing ? editBaseVersion : serverVersion,
+      schemaVersion: 3,
       room: [RW, RD],
       items: structuredClone(LY),
     };
@@ -57,8 +59,18 @@ export function createScene(options) {
     suppressChanges = true;
     try {
       LY = structuredClone(layout.items);
-      if (!LY.some((item) => item.t === 'water'))
-        LY.push({ id: 'default-water', t: 'water', x: 6, z: 0, r: 0 });
+      if ((layout.schemaVersion || 1) < 2) {
+        if (!LY.some((item) => item.t === 'water'))
+          LY.push({ id: 'default-water', t: 'water', x: 6, z: 0, r: 0 });
+        if (!LY.some((item) => item.t === 'garden'))
+          LY.push({ id: 'default-garden', t: 'garden', x: -3.7, z: 5.55, r: 0 });
+      }
+      if ((layout.schemaVersion || 1) < 3) {
+        if (!LY.some((item) => item.t === 'spot' && item.k === 'smoke'))
+          LY.push({ id: 'default-smoke-spot', t: 'spot', k: 'smoke', x: -1.2, z: 5.7, r: 0 });
+        if (!LY.some((item) => item.t === 'spot' && item.k === 'call'))
+          LY.push({ id: 'default-call-spot', t: 'spot', k: 'call', x: 5.6, z: 5.5, r: 3 });
+      }
       setRoom(...layout.room);
       sel = null;
       build();
@@ -155,13 +167,6 @@ export function createScene(options) {
       WLG.remove(child);
       disposeObject(child);
     }
-    const gardenX = Math.min(-3.7, w - 7.8),
-      gardenZ = Math.min(5.55, d - 7.8);
-    gardenGroup.position.set(gardenX, 0, gardenZ);
-    gardenBlock[0] = gardenX - 0.75;
-    gardenBlock[1] = gardenX + 0.75;
-    gardenBlock[2] = gardenZ - 0.6;
-    gardenBlock[3] = gardenZ + 0.6;
     const b = (x, y, z, p, q, r) => box(x, y, z, W, p, q, r, WLG);
     b(w + 0.3, 3.5, 0.3, cx, 1.75, -7.15);
     b(0.3, 3.5, d + 0.3, -7.15, 1.75, cz);
@@ -173,28 +178,12 @@ export function createScene(options) {
     sun.target.position.set(cx, 0, cz);
     sun.target.updateMatrixWorld();
   }
+
   /* ---------- community garden ---------- */
-  const gardenGroup = new T.Group();
-  gardenGroup.position.set(-3.7, 0, 5.55);
-  sc.add(gardenGroup);
-  const soil = box(1.5, 0.12, 1.1, 0x795334, 0, 0.08, 0, gardenGroup);
-  box(1.6, 0.18, 0.08, 0xb77b45, 0, 0.12, -0.55, gardenGroup);
-  box(1.6, 0.18, 0.08, 0xb77b45, 0, 0.12, 0.55, gardenGroup);
-  box(0.08, 0.18, 1.1, 0xb77b45, -0.76, 0.12, 0, gardenGroup);
-  box(0.08, 0.18, 1.1, 0xb77b45, 0.76, 0.12, 0, gardenGroup);
-  const gardenBlock = [-4.45, -2.95, 4.95, 6.15];
-  OB0.push(gardenBlock);
-  GARDEN_HITS.push(soil);
-  const gardenTree = new T.Group();
-  gardenGroup.add(gardenTree);
-  const gardenLabel = new T.Sprite(new T.SpriteMaterial({ depthTest: false }));
-  gardenLabel.position.set(0, 2.9, 0);
-  gardenLabel.scale.set(2.8, 0.7, 1);
-  gardenLabel.renderOrder = 10;
-  gardenGroup.add(gardenLabel);
   let gardenState = { plantedAt: null, plantedBy: null },
-    gardenStage = -2;
-  function setGardenLabel(text) {
+    gardenStage = -2,
+    gardenViews = [];
+  function setGardenLabel(view, text) {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
     canvas.height = 112;
@@ -207,20 +196,20 @@ export function createScene(options) {
     context.font = 'bold 32px system-ui,sans-serif';
     context.textAlign = 'center';
     context.fillText(text, 256, 68, 480);
-    const material = gardenLabel.material;
+    const material = view.label.material;
     material.map?.dispose();
     material.map = new T.CanvasTexture(canvas);
     material.needsUpdate = true;
   }
-  function renderGarden(stage) {
-    while (gardenTree.children.length) {
-      const child = gardenTree.children[0];
-      gardenTree.remove(child);
+  function renderGarden(view, stage) {
+    while (view.tree.children.length) {
+      const child = view.tree.children[0];
+      view.tree.remove(child);
       disposeObject(child);
     }
     if (stage >= 0) {
       const stem = (height, color, x = 0, z = 0) =>
-        cyl(0.07, height, color, x, 0.18 + height / 2, z, gardenTree);
+        cyl(0.07, height, color, x, 0.18 + height / 2, z, view.tree);
       const leaf = (x, y, z, size, color) => {
         const mesh = new T.Mesh(
           new T.SphereGeometry(size, 12, 10),
@@ -229,7 +218,7 @@ export function createScene(options) {
         mesh.position.set(x, y, z);
         mesh.scale.set(1, 0.72, 0.82);
         mesh.castShadow = true;
-        gardenTree.add(mesh);
+        view.tree.add(mesh);
       };
       if (stage === 0) {
         const seed = new T.Mesh(
@@ -237,7 +226,7 @@ export function createScene(options) {
           new T.MeshStandardMaterial({ color: 0xc99045 }),
         );
         seed.position.set(0, 0.25, 0);
-        gardenTree.add(seed);
+        view.tree.add(seed);
       } else if (stage === 1) {
         stem(0.48, 0x4d8b43);
         leaf(-0.16, 0.55, 0, 0.18, 0x57a85b);
@@ -264,16 +253,36 @@ export function createScene(options) {
       stage === -1
         ? 'Khu vườn · Gieo hạt'
         : `${GARDEN_STAGE_LABELS[stage]}${gardenState.plantedBy ? ` · ${gardenState.plantedBy}` : ''}`;
-    setGardenLabel(label);
+    setGardenLabel(view, label);
+  }
+  function createGardenView(parent) {
+    const view = { group: new T.Group(), tree: new T.Group(), label: null, soil: null };
+    const soil = box(1.5, 0.12, 1.1, 0x795334, 0, 0.08, 0, view.group);
+    box(1.6, 0.18, 0.08, 0xb77b45, 0, 0.12, -0.55, view.group);
+    box(1.6, 0.18, 0.08, 0xb77b45, 0, 0.12, 0.55, view.group);
+    box(0.08, 0.18, 1.1, 0xb77b45, -0.76, 0.12, 0, view.group);
+    box(0.08, 0.18, 1.1, 0xb77b45, 0.76, 0.12, 0, view.group);
+    view.soil = soil;
+    view.tree.position.y = 0;
+    view.group.add(view.tree);
+    view.label = new T.Sprite(new T.SpriteMaterial({ depthTest: false }));
+    view.label.position.set(0, 2.9, 0);
+    view.label.scale.set(2.8, 0.7, 1);
+    view.label.renderOrder = 10;
+    view.group.add(view.label);
+    parent.add(view.group);
+    gardenViews.push(view);
+    renderGarden(view, gardenStageAt(gardenState.plantedAt));
+    return view;
   }
   function updateGarden() {
+    if (!gardenViews.length) return;
     const next = gardenStageAt(gardenState.plantedAt);
     if (next !== gardenStage) {
       gardenStage = next;
-      renderGarden(next);
+      gardenViews.forEach((view) => renderGarden(view, next));
     }
   }
-  updateGarden();
   setRoom(14, 14);
 
   const TPC = {};
@@ -331,6 +340,7 @@ export function createScene(options) {
     shelf: () => [2.2, 0.6],
     fan: () => [0.7, 0.7],
     water: () => [0.9, 0.8],
+    garden: () => [1.6, 1.2],
     sofa: () => [2.4, 0.9],
     altar: () => [1.2, 0.8],
     wall: (l) => [l, 0.2],
@@ -342,6 +352,7 @@ export function createScene(options) {
     chair: 'Ghế',
     table: 'Bàn họp',
     plant: 'Cây',
+    garden: 'Vườn ươm',
     water: 'Bình nước',
     cabinet: 'Tủ',
     shelf: 'Kệ',
@@ -361,12 +372,20 @@ export function createScene(options) {
     potty: 'Cái bô',
   };
   const bxg = (g) => (w, h, d, c, x, y, z) => box(w, h, d, c, x, y, z, g);
-  const AL = { dance: '💃 Nhảy', pray: '🙏 Xin vía', poo: '🚽 Đi vệ sinh' },
+  const AL = {
+      dance: '💃 Nhảy',
+      pray: '🙏 Xin vía',
+      poo: '🚽 Đi vệ sinh',
+      smoke: '🚬 Hút thuốc',
+      call: '📞 Gọi khách chốt đơn',
+    },
     BUB = {
       pray: 'Xin vía 🙏',
       dance: '🎵 Nhảy nào 🎶',
       poo: '💩 …',
       drink: '💧 Uống nước',
+      smoke: '🚬 Hút thuốc',
+      call: '📞 Đang gọi khách chốt đơn',
       fight: '🥊 Đánh vui!',
     };
   const B = {
@@ -418,17 +437,8 @@ export function createScene(options) {
       s.castShadow = true;
       g.add(s);
     },
-    tree: (g) => {
-      cyl(0.16, 1.2, 0x71472f, 0, 0.6, 0, g);
-      [-0.28, 0, 0.28].forEach((x, index) => {
-        const leaf = new T.Mesh(
-          new T.SphereGeometry(0.42, 12, 10),
-          new T.MeshStandardMaterial({ color: [0x2f8a4c, 0x3f9b5a, 0x4cae67][index] }),
-        );
-        leaf.position.set(x, 1.32 + (index === 1 ? 0.2 : 0), 0);
-        leaf.castShadow = true;
-        g.add(leaf);
-      });
+    garden: (g) => {
+      createGardenView(g);
     },
     water: (g) => {
       const b = bxg(g);
@@ -477,7 +487,13 @@ export function createScene(options) {
       cyl(
         0.5,
         0.04,
-        { dance: 0xe91e63, pray: 0xf5b800, poo: 0x795548 }[it.k] || 0x2196f3,
+        {
+          dance: 0xe91e63,
+          pray: 0xf5b800,
+          poo: 0x795548,
+          smoke: 0x607d8b,
+          call: 0x2f80ed,
+        }[it.k] || 0x2196f3,
         0,
         0.03,
         0,
@@ -600,10 +616,12 @@ export function createScene(options) {
   };
   function build() {
     sc.remove(fg);
+    gardenViews.forEach((view) => view.label.material.map?.dispose());
     disposeObject(fg);
     fg = new T.Group();
     sc.add(fg);
     OB.length = SEATS.length = CH.length = INT.length = IM.length = 0;
+    GARDEN_HITS.length = gardenViews.length = 0;
     OB0.forEach((o) => OB.push(o));
     LY.forEach((it) => {
       const g = new T.Group();
@@ -621,6 +639,7 @@ export function createScene(options) {
             CH.push(m);
           }
           if (it.t === 'water') INT.push(m);
+          if (it.t === 'garden') GARDEN_HITS.push(m);
           if (it.id === sel && m.material.emissive) m.material.emissive.setHex(0x2a4a9a);
         }
       });
@@ -652,6 +671,7 @@ export function createScene(options) {
     { t: 'plant', x: -6.3, z: -6.3, r: 0 },
     { t: 'plant', x: 6.2, z: -3, r: 0 },
     { t: 'plant', x: 0.2, z: 5.4, r: 0 },
+    { t: 'garden', x: -3.7, z: 5.55, r: 0 },
     { t: 'altar', x: -6.5, z: 6.2, r: 1 },
     { t: 'water', x: 6, z: 0, r: 0 },
   ];
@@ -676,6 +696,8 @@ export function createScene(options) {
     { t: 'spot', k: 'poo', x: 6.3, z: -5.2, r: 0 },
     { t: 'spot', k: 'pray', x: -5.5, z: 6.2, r: 3 },
     { t: 'spot', k: 'dance', x: 0, z: 0, r: 0 },
+    { t: 'spot', k: 'smoke', x: -1.2, z: 5.7, r: 0 },
+    { t: 'spot', k: 'call', x: 5.6, z: 5.5, r: 3 },
   ];
   const extraItems = () => XT.map((o, i) => ({ id: 'x' + i, ...o }));
   const defLayout = () =>
@@ -874,6 +896,14 @@ export function createScene(options) {
       la = -0.55;
       ra = -1.65 + Math.sin(t * 5) * 0.12;
       rx = 0.12;
+    } else if (act === 'smoke') {
+      la = -0.35;
+      ra = -1.65 + Math.sin(t * 2.5) * 0.12;
+      rx = 0.06;
+    } else if (act === 'call') {
+      la = -0.25;
+      ra = -1.95;
+      ry = Math.sin(t * 2.5) * 0.08;
     } else if (act === 'fight') {
       la = -0.4 + Math.sin(t * 14) * 1.1;
       ra = -0.4 - Math.sin(t * 14) * 1.1;
@@ -1503,18 +1533,32 @@ export function createScene(options) {
   }
   function doAct(kind) {
     $('act').hidden = true;
-    const sp = LY.filter((i) => i.t === 'spot' && i.k === kind).sort(
+    const spots = LY.filter((i) => i.t === 'spot' && i.k === kind).sort(
       (a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z),
-    )[0];
-    if (!sp) return toast('Chưa có điểm “' + AL[kind] + '”. Admin đặt trong 🛠️ Thiết kế');
+    );
+    if (!spots.length) return toast('Chưa có điểm “' + AL[kind] + '”. Admin đặt trong 🛠️ Thiết kế');
+    const occupied = peers
+      .filter((peer) => peer.presence?.x != null && peer.presence?.z != null)
+      .map((peer) => ({ x: peer.presence.x, z: peer.presence.z }));
+    let selected = null;
+    for (const spot of spots) {
+      const slot = chooseActionSlot(spot, occupied, me.id, (candidate) => {
+        return !blocked(candidate.x, candidate.z);
+      });
+      if (slot) {
+        selected = slot;
+        break;
+      }
+    }
+    if (!selected) return toast('Các điểm “' + AL[kind] + '” đang đông. Thử lại sau nhé.');
     if (seat) stand();
     cancelAct();
-    pend = { k: kind, ry: sp.r * H };
-    const p = findPath(sp.x, sp.z);
+    pend = { k: kind, ry: selected.ry };
+    const p = findPath(selected.x, selected.z);
     if (p) PATH = p;
     else {
-      P.x = sp.x;
-      P.z = sp.z;
+      P.x = selected.x;
+      P.z = selected.z;
       startAct();
     }
   }
@@ -1545,6 +1589,7 @@ export function createScene(options) {
   }
   function plantGarden() {
     $('act').hidden = true;
+    if (!gardenViews.length) return toast('Chưa có vườn ươm. Hãy nhờ admin thêm trong 🛠 Thiết kế.');
     if (gardenStage !== -1 && gardenStage !== 4)
       return toast('Cây đang trong vòng đời 3 ngày. Hãy quay lại quan sát cây lớn lên.');
     options.onPlantGarden?.();

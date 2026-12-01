@@ -56,6 +56,7 @@ test('server enforces admin authorization for publishing layout', async ({ page 
   await page.getByRole('button', { name: 'Đăng nhập' }).click();
   await expect(page.getByRole('button', { name: /Thiết kế/ })).toBeVisible();
   await page.getByRole('button', { name: /Thiết kế/ }).click();
+  await page.getByRole('button', { name: '+ Vườn ươm' }).click();
   await page.getByRole('button', { name: 'Xuất bản' }).click();
   await expect(page.getByText('Đã xuất bản bố cục cho cả văn phòng.')).toBeVisible();
 });
@@ -240,4 +241,83 @@ test('guest can walk to a water dispenser and drink', async ({ page }, testInfo)
   await page.screenshot({ path: testInfo.outputPath('water-drinking.png') });
   observer.close();
   await page.close();
+});
+
+test('guest can smoke and call a customer to close an order', async ({ page }) => {
+  const observer = io('http://127.0.0.1:3001', { transports: ['websocket'] });
+  await new Promise<void>((resolve, reject) => {
+    observer.once('connect', resolve);
+    observer.once('connect_error', reject);
+  });
+  await observer.emitWithAck('join', { name: 'Người xem hành động', uid: 'guest-action-observer' });
+
+  const action = (expected: 'smoke' | 'call') =>
+    new Promise<{ action: string }>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`Không thấy action ${expected}`)), 12_000);
+      const handler = (peer: { name: string; action: string }) => {
+        if (peer.name !== 'Khách hút thuốc' || peer.action !== expected) return;
+        clearTimeout(timer);
+        observer.off('peer:update', handler);
+        resolve(peer);
+      };
+      observer.on('peer:update', handler);
+    });
+
+  await page.goto('/');
+  await enter(page, 'Khách hút thuốc');
+  const smoking = action('smoke');
+  await page.locator('#bAct').click();
+  await page.getByRole('button', { name: /Hút thuốc/ }).click();
+  expect((await smoking).action).toBe('smoke');
+
+  const calling = action('call');
+  await page.locator('#bAct').click();
+  await page.getByRole('button', { name: /Gọi khách chốt đơn/ }).click();
+  expect((await calling).action).toBe('call');
+
+  observer.close();
+  await page.close();
+});
+
+test('multiple guests use separate slots at one action spot', async ({ browser }) => {
+  const observer = io('http://127.0.0.1:3001', { transports: ['websocket'] });
+  await new Promise<void>((resolve, reject) => {
+    observer.once('connect', resolve);
+    observer.once('connect_error', reject);
+  });
+  await observer.emitWithAck('join', { name: 'Người xem slot', uid: 'guest-slot-observer' });
+
+  const positions = new Map<string, { x: number; z: number }>();
+  const smokers = ['Khách hút một', 'Khách hút hai', 'Khách hút ba'];
+  const received = new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Không nhận đủ vị trí hút thuốc')), 20_000);
+    observer.on('peer:update', (peer: { name: string; x: number; z: number; action: string }) => {
+      if (!smokers.includes(peer.name) || peer.action !== 'smoke') return;
+      positions.set(peer.name, { x: peer.x, z: peer.z });
+      if (positions.size === smokers.length) {
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+  });
+
+  const pages = await Promise.all(smokers.map(() => browser.newPage()));
+  await Promise.all(pages.map((page) => page.goto('/')));
+  for (const [index, page] of pages.entries()) {
+    await enter(page, smokers[index]);
+    await page.locator('#bAct').click();
+    await page.getByRole('button', { name: /Hút thuốc/ }).click();
+    await page.waitForTimeout(300);
+  }
+  await received;
+
+  const slots = [...positions.values()];
+  for (let index = 0; index < slots.length; index++)
+    for (let other = index + 1; other < slots.length; other++)
+      expect(
+        Math.hypot(slots[index].x - slots[other].x, slots[index].z - slots[other].z),
+      ).toBeGreaterThanOrEqual(1);
+
+  observer.close();
+  await Promise.all(pages.map((page) => page.close()));
 });

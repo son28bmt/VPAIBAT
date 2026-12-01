@@ -6,6 +6,7 @@ const TYPES = new Set([
   'chair',
   'table',
   'plant',
+  'garden',
   'water',
   'cabinet',
   'shelf',
@@ -25,7 +26,7 @@ const TYPES = new Set([
   'potty',
   'spot',
 ]);
-const ACTIONS = new Set<Action>(['dance', 'pray', 'poo', 'drink', 'fight']);
+const ACTIONS = new Set<Action>(['dance', 'pray', 'poo', 'drink', 'smoke', 'call', 'fight']);
 
 export function cleanName(value: unknown): string {
   return (
@@ -62,7 +63,13 @@ function finite(value: unknown, fallback: number, min: number, max: number): num
 
 export function validateLayout(input: unknown): OfficeLayout | null {
   if (!input || typeof input !== 'object') return null;
-  const raw = input as { version?: unknown; room?: unknown; items?: unknown; updatedAt?: unknown };
+  const raw = input as {
+    version?: unknown;
+    schemaVersion?: unknown;
+    room?: unknown;
+    items?: unknown;
+    updatedAt?: unknown;
+  };
   if (!Array.isArray(raw.room) || raw.room.length !== 2 || !Array.isArray(raw.items)) return null;
   if (raw.items.length > 800) return null;
 
@@ -96,6 +103,7 @@ export function validateLayout(input: unknown): OfficeLayout | null {
 
   return {
     version: finite(raw.version, Date.now(), 0, Number.MAX_SAFE_INTEGER),
+    schemaVersion: finite(raw.schemaVersion, 1, 1, 3),
     room,
     items,
     updatedAt: finite(raw.updatedAt, Date.now(), 0, Number.MAX_SAFE_INTEGER),

@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createAuth } from '../server/auth';
 import { validateLayout } from '../server/validation';
 import { DEFAULT_CHARACTER_APPEARANCE, normalizeCharacterAppearance } from '../src/character';
+import { chooseActionSlot } from '../src/action-slots';
 import { GARDEN_LIFETIME_MS, canPlantGarden, gardenStageAt } from '../src/garden';
 
 test('admin token is signed, expires and can be revoked', () => {
@@ -37,6 +38,38 @@ test('layout validation rejects invalid object type and clamps valid room dimens
       ?.items[0].t,
     'water',
   );
+  assert.equal(
+    validateLayout({
+      schemaVersion: 2,
+      room: [14, 14],
+      items: [{ id: 'garden', t: 'garden', x: 1, z: 2, r: 3 }],
+    })?.items[0].t,
+    'garden',
+  );
+  const actionPoints = validateLayout({
+    schemaVersion: 3,
+    room: [14, 14],
+    items: [
+      { id: 'smoke', t: 'spot', k: 'smoke', x: 1, z: 2, r: 0 },
+      { id: 'call', t: 'spot', k: 'call', x: 2, z: 3, r: 1 },
+    ],
+  });
+  assert.equal(actionPoints?.schemaVersion, 3);
+  assert.deepEqual(
+    actionPoints?.items.map((item) => item.k),
+    ['smoke', 'call'],
+  );
+  const legacyLayout = validateLayout({ room: [14, 14], items: [] });
+  assert.equal(legacyLayout?.schemaVersion, 1);
+  const currentLayoutWithoutGarden = validateLayout({
+    schemaVersion: 2,
+    room: [14, 14],
+    items: [],
+  });
+  assert.equal(
+    currentLayoutWithoutGarden?.items.some((item) => item.t === 'garden'),
+    false,
+  );
 });
 
 test('character appearance allows safe hex colors and only known accessories', () => {
@@ -57,4 +90,22 @@ test('garden progresses from seed to death across three days before allowing rep
   assert.equal(gardenStageAt(plantedAt, plantedAt + GARDEN_LIFETIME_MS), 4);
   assert.equal(canPlantGarden(plantedAt, plantedAt + 2 * 24 * 60 * 60 * 1000), false);
   assert.equal(canPlantGarden(plantedAt, plantedAt + GARDEN_LIFETIME_MS), true);
+});
+
+test('action spots assign separate positions to multiple guests', () => {
+  const spot = { x: -1.2, z: 5.7, r: 0 };
+  const first = chooseActionSlot(spot, [], 'guest-one');
+  assert.ok(first);
+  const second = chooseActionSlot(spot, [first], 'guest-two');
+  assert.ok(second);
+  const third = chooseActionSlot(spot, [first, second], 'guest-three');
+  assert.ok(third);
+
+  for (const [a, b] of [
+    [first, second],
+    [first, third],
+    [second, third],
+  ]) {
+    assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 1);
+  }
 });
