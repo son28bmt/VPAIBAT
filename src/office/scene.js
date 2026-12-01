@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { chooseActionSlot } from '../action-slots';
 import { GARDEN_STAGE_LABELS, gardenStageAt } from '../garden';
+import { DEFAULT_MAT, MAT_SEAT_OFFSETS, matSeats } from '../mat';
 
 // The original renderer is kept as a JavaScript module during the gradual TypeScript migration.
 // Its public boundary is typed by OfficeWorld.ts; networking and permissions live outside it.
@@ -43,7 +44,7 @@ export function createScene(options) {
   function getLayout() {
     return {
       version: editing ? editBaseVersion : serverVersion,
-      schemaVersion: 3,
+      schemaVersion: 4,
       room: [RW, RD],
       items: structuredClone(LY),
     };
@@ -71,6 +72,8 @@ export function createScene(options) {
         if (!LY.some((item) => item.t === 'spot' && item.k === 'call'))
           LY.push({ id: 'default-call-spot', t: 'spot', k: 'call', x: 5.6, z: 5.5, r: 3 });
       }
+      if ((layout.schemaVersion || 1) < 4 && !LY.some((item) => item.t === 'mat'))
+        LY.push({ ...DEFAULT_MAT });
       setRoom(...layout.room);
       sel = null;
       build();
@@ -332,6 +335,10 @@ export function createScene(options) {
     saved = '[]',
     drag = null,
     savedRoom = [14, 14];
+  let act = null,
+    actEnd = 0,
+    PATH = [],
+    pend = null;
   sc.add(fg);
   const SZ = {
     desk: (l) => [l, 1.4],
@@ -340,6 +347,7 @@ export function createScene(options) {
     shelf: () => [2.2, 0.6],
     fan: () => [0.7, 0.7],
     water: () => [0.9, 0.8],
+    mat: () => [3.8, 3.2],
     garden: () => [1.6, 1.2],
     sofa: () => [2.4, 0.9],
     altar: () => [1.2, 0.8],
@@ -354,6 +362,7 @@ export function createScene(options) {
     plant: 'Cây',
     garden: 'Vườn ươm',
     water: 'Bình nước',
+    mat: 'Chiếu nhậu',
     cabinet: 'Tủ',
     shelf: 'Kệ',
     fan: 'Quạt',
@@ -386,6 +395,7 @@ export function createScene(options) {
       drink: '💧 Uống nước',
       smoke: '🚬 Hút thuốc',
       call: '📞 Đang gọi khách chốt đơn',
+      cheers: '🍻 Cụng ly!',
       fight: '🥊 Đánh vui!',
     };
   const B = {
@@ -446,6 +456,68 @@ export function createScene(options) {
       b(0.52, 0.42, 0.42, 0x50b7e8, 0, 1.43, 0);
       b(0.13, 0.1, 0.05, 0x354354, 0, 1.28, 0.32);
       b(0.2, 0.08, 0.1, 0x34495e, 0, 0.15, 0.31);
+    },
+    mat: (g) => {
+      const b = bxg(g);
+      b(3.8, 0.08, 3.2, 0x28754a, 0, 0.06, 0);
+      for (let x = -1.65; x <= 1.65; x += 0.3) b(0.025, 0.012, 3.12, 0xb6a36a, x, 0.108, 0);
+      [-1.53, 1.53].forEach((z) => b(3.72, 0.035, 0.08, 0xb58b4e, 0, 0.11, z));
+
+      MAT_SEAT_OFFSETS.forEach(([x, z], index) => {
+        const cushion = box(
+          0.72,
+          0.14,
+          0.62,
+          [0xc94f40, 0x315b9a, 0xe0a33a][index % 3],
+          x,
+          0.09,
+          z,
+          g,
+        );
+        cushion.rotation.y = index % 2 ? 0.12 : -0.12;
+      });
+
+      const plate = (x, z, radius, color) => {
+        cyl(radius, 0.055, 0xe9e1cf, x, 0.15, z, g);
+        cyl(radius * 0.78, 0.035, color, x, 0.19, z, g);
+      };
+      plate(0, 0, 0.67, 0x713b2d);
+      plate(-1.15, -0.55, 0.38, 0xd6a344);
+      plate(1.08, 0.55, 0.4, 0x65904c);
+      plate(0.95, -0.85, 0.35, 0xc95736);
+      plate(-1.05, 0.85, 0.35, 0xe1bd58);
+
+      const snack = (x, z, color, scale = 1) => {
+        const piece = new T.Mesh(
+          new T.SphereGeometry(0.12 * scale, 10, 8),
+          new T.MeshStandardMaterial({ color }),
+        );
+        piece.position.set(x, 0.26, z);
+        piece.scale.set(1.25, 0.7, 0.8);
+        piece.castShadow = true;
+        g.add(piece);
+      };
+      for (let index = 0; index < 7; index++) {
+        const angle = (index / 7) * Math.PI * 2;
+        snack(Math.cos(angle) * 0.42, Math.sin(angle) * 0.42, 0xd88642, 0.9);
+      }
+      [
+        [-1.15, -0.55],
+        [-0.95, -0.55],
+        [-1.05, -0.4],
+        [1.08, 0.55],
+        [1.23, 0.55],
+        [0.98, 0.68],
+      ].forEach(([x, z], index) => snack(x, z, index < 3 ? 0xb88742 : 0x55a455, 0.6));
+
+      [-0.8, 0.8].forEach((x, index) => {
+        cyl(0.12, 0.42, index ? 0x2f7547 : 0x28623e, x, 0.33, 0.65, g);
+        cyl(0.08, 0.025, 0xd7b451, x, 0.55, 0.65, g);
+      });
+      [-0.2, 0.25].forEach((x) => {
+        cyl(0.11, 0.2, 0xe6d9b6, x, 0.22, 1.05, g);
+        cyl(0.075, 0.11, 0xc88b32, x, 0.37, 1.05, g);
+      });
     },
     cabinet: (g) => {
       const b = bxg(g);
@@ -644,6 +716,7 @@ export function createScene(options) {
         }
       });
       if (it.t === 'chair') SEATS.push({ id: it.id, x: it.x, z: it.z, ry: it.r * H });
+      if (it.t === 'mat') SEATS.push(...matSeats(it).map((seat) => ({ ...seat, mat: it.id })));
       const f = SZ[it.t];
       if (f) {
         let [w, d] = f(it.l || 2);
@@ -651,9 +724,24 @@ export function createScene(options) {
         blk(it.x, it.z, w, d);
       }
     });
-    if (seat && !SEATS.some((s) => s.id === seat)) {
-      seat = null;
-      $('bStand').hidden = true;
+    if (seat) {
+      const activeSeat = SEATS.find((s) => s.id === seat);
+      if (!activeSeat) {
+        seat = null;
+        if (act === 'cheers') {
+          act = null;
+          actEnd = 0;
+        }
+        $('bStand').hidden = true;
+      } else if (activeSeat.mat) {
+        P.x = activeSeat.x;
+        P.z = activeSeat.z;
+        P.ry = activeSeat.ry;
+      }
+    }
+    if (pend?.k === 'cheers' && !SEATS.some((s) => s.id === pend.matSeat?.id)) {
+      options.onReleaseMatSeat?.(pend.matSeat?.id);
+      cancelAct();
     }
     if (editing && !suppressChanges) options.onChange?.(getLayout());
   }
@@ -674,6 +762,7 @@ export function createScene(options) {
     { t: 'garden', x: -3.7, z: 5.55, r: 0 },
     { t: 'altar', x: -6.5, z: 6.2, r: 1 },
     { t: 'water', x: 6, z: 0, r: 0 },
+    { ...DEFAULT_MAT },
   ];
   [-3, -1.4, 0.2, 1.8, 3.4].forEach((z) =>
     DEF.push({ t: 'chair', x: 2.35, z, r: 1 }, { t: 'chair', x: 4.85, z, r: 3 }),
@@ -790,6 +879,28 @@ export function createScene(options) {
     }
     cigarette.visible = false;
     ra.add(cigarette);
+    const mug = new T.Group();
+    mug.position.set(0, -0.58, 0.05);
+    const mugBody = new T.Mesh(
+      new T.CylinderGeometry(0.065, 0.052, 0.15, 10),
+      new T.MeshStandardMaterial({ color: 0xf1e7cc, roughness: 0.4 }),
+    );
+    mugBody.castShadow = true;
+    mug.add(mugBody);
+    const beer = new T.Mesh(
+      new T.CylinderGeometry(0.052, 0.044, 0.085, 10),
+      new T.MeshStandardMaterial({ color: 0xe2a52d, roughness: 0.25 }),
+    );
+    beer.position.y = 0.022;
+    mug.add(beer);
+    const handle = new T.Mesh(
+      new T.TorusGeometry(0.045, 0.012, 6, 12),
+      new T.MeshStandardMaterial({ color: 0xf1e7cc, roughness: 0.4 }),
+    );
+    handle.position.set(0.065, 0, 0);
+    mug.add(handle);
+    mug.visible = false;
+    ra.add(mug);
 
     const cap = new T.Group();
     M(cy(0.21, 0.21, 0.08), bodyMat, 0, 1.46, 0, cap);
@@ -842,6 +953,7 @@ export function createScene(options) {
       cigarette,
       ember,
       smoke,
+      mug,
       key: '',
       appearance: look,
       applyAppearance(next) {
@@ -943,6 +1055,12 @@ export function createScene(options) {
       la = -0.25;
       ra = -1.95;
       ry = Math.sin(t * 2.5) * 0.08;
+    } else if (act === 'cheers') {
+      const clink = Math.max(0, Math.sin(t * 4.5));
+      la = -0.9 - clink * 0.4;
+      ra = -1.25 - clink * 0.65;
+      ll = rl = -1.45;
+      y = -0.2;
     } else if (act === 'fight') {
       la = -0.4 + Math.sin(t * 14) * 1.1;
       ra = -0.4 - Math.sin(t * 14) * 1.1;
@@ -964,6 +1082,8 @@ export function createScene(options) {
     u.ll.rotation.x = ll;
     u.rl.rotation.x = rl;
     u.inc.visible = act === 'pray';
+    u.mug.visible = act === 'cheers';
+    u.mug.rotation.x = -ra;
     u.cigarette.visible = act === 'smoke';
     if (act === 'smoke') {
       u.ember.scale.setScalar(0.8 + Math.sin(t * 12) * 0.16);
@@ -1147,12 +1267,14 @@ export function createScene(options) {
     toast('Đã ngồi · bấm di chuyển để đứng dậy');
   }
   function stand() {
+    const leavingSeat = seat;
     cancelAct();
     const s = SEATS.find((s) => s.id === seat);
     if (s) {
       P.x = s.x - Math.sin(s.ry);
       P.z = s.z - Math.cos(s.ry);
     }
+    if (leavingSeat?.includes(':mat:')) options.onReleaseMatSeat?.(leavingSeat);
     seat = null;
     $('bStand').hidden = true;
   }
@@ -1262,7 +1384,7 @@ export function createScene(options) {
         x: +P.x.toFixed(2),
         z: +P.z.toFixed(2),
         ry: +P.ry.toFixed(2),
-        seat,
+        seat: seat || (pend?.k === 'cheers' ? pend.matSeat?.id : null),
         action: act,
       };
       const key = JSON.stringify(value);
@@ -1447,11 +1569,9 @@ export function createScene(options) {
     D = Math.min(26, D + 2);
   };
   /* ---------- actions ---------- */
-  let act = null,
-    actEnd = 0,
-    PATH = [],
-    pend = null;
-  function cancelAct() {
+  function cancelAct(releasePendingMat = true) {
+    const pendingSeat = pend?.k === 'cheers' ? pend.matSeat?.id : null;
+    if (releasePendingMat && pendingSeat) options.onReleaseMatSeat?.(pendingSeat);
     act = null;
     actEnd = 0;
     PATH = [];
@@ -1461,6 +1581,19 @@ export function createScene(options) {
   }
   function startAct() {
     if (!pend) return;
+    if (pend.k === 'cheers') {
+      const matSeat = pend.matSeat;
+      cancelAct(false);
+      if (!matSeat) return;
+      P.x = matSeat.x;
+      P.z = matSeat.z;
+      P.ry = matSeat.ry;
+      seat = matSeat.id;
+      act = 'cheers';
+      actEnd = 0;
+      $('bStand').hidden = false;
+      return;
+    }
     if (pend.k === 'sit') {
       const i = pend.id;
       cancelAct();
@@ -1479,6 +1612,13 @@ export function createScene(options) {
     actEnd = pend.k === 'dance' ? 0 : performance.now() + (pend.k === 'pray' ? 9000 : 12000);
     pend = null;
     $('bStand').hidden = false;
+  }
+  function leaveMat() {
+    const matSeat = seat;
+    if (matSeat?.includes(':mat:')) options.onReleaseMatSeat?.(matSeat);
+    cancelAct(false);
+    seat = null;
+    $('bStand').hidden = true;
   }
   function findPath(tx, tz) {
     const S = 0.5,
@@ -1640,6 +1780,48 @@ export function createScene(options) {
       targetZ = dispenser.z + (dz / distance) * 0.8;
     goToAction(targetX, targetZ, 'drink', Math.atan2(dispenser.x - targetX, dispenser.z - targetZ));
   }
+  function chooseMatSeat() {
+    $('act').hidden = true;
+    const mats = LY.filter((item) => item.t === 'mat').sort(
+      (a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z),
+    );
+    if (!mats.length) return toast('Chưa có chiếu nhậu. Admin có thể thêm trong 🛠 Thiết kế.');
+    for (const mat of mats) {
+      const candidates = SEATS.filter((item) => item.mat === mat.id && !blocked(item.x, item.z))
+        .filter((item) => findPath(item.x, item.z) !== null)
+        .sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z));
+      if (!candidates.length) continue;
+      void reserveMat(
+        mat,
+        candidates.map((item) => item.id),
+      );
+      return;
+    }
+    toast('Chiếu nhậu đã hết chỗ. Thử lại khi có người đứng dậy nhé.');
+  }
+  async function reserveMat(mat, seatIds) {
+    try {
+      const reply = await options.onReserveMatSeat?.(mat.id, seatIds);
+      if (!reply?.ok || !reply.seat) return toast(reply?.error || 'Không thể giữ chỗ trên chiếu.');
+      if (seat && !seat.includes(':mat:')) stand();
+      else if (seat?.includes(':mat:')) {
+        options.onReleaseMatSeat?.(seat);
+        seat = null;
+        cancelAct(false);
+      }
+      cancelAct();
+      pend = { k: 'cheers', ry: reply.seat.ry, matSeat: reply.seat };
+      const path = findPath(reply.seat.x, reply.seat.z);
+      if (path?.length) PATH = path;
+      else {
+        P.x = reply.seat.x;
+        P.z = reply.seat.z;
+        startAct();
+      }
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Mất kết nối server.');
+    }
+  }
   function plantGarden() {
     $('act').hidden = true;
     if (!gardenViews.length) return toast('Chưa có vườn ươm. Hãy nhờ admin thêm trong 🛠 Thiết kế.');
@@ -1720,6 +1902,10 @@ export function createScene(options) {
     fight.textContent = '🥊 Đánh vui';
     fight.onclick = chooseFight;
     $('act').appendChild(fight);
+    const cheers = document.createElement('button');
+    cheers.textContent = '🍻 Ngồi chiếu & cụng ly';
+    cheers.onclick = chooseMatSeat;
+    $('act').appendChild(cheers);
   }
   function goSit(id) {
     const s = SEATS.find((s) => s.id === id);
@@ -1817,6 +2003,7 @@ export function createScene(options) {
         fights.set(event.targetSessionId, until);
       }
     },
+    leaveMat,
     showChatBubble(message) {
       if (!message?.uid || !message.text) return;
       chatBubbles.set(message.uid, {

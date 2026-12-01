@@ -321,3 +321,42 @@ test('multiple guests use separate slots at one action spot', async ({ browser }
   observer.close();
   await Promise.all(pages.map((page) => page.close()));
 });
+
+test('guests sit at different mat places and repeatedly toast', async ({ browser }) => {
+  const observer = io('http://127.0.0.1:3001', { transports: ['websocket'] });
+  await new Promise<void>((resolve, reject) => {
+    observer.once('connect', resolve);
+    observer.once('connect_error', reject);
+  });
+  await observer.emitWithAck('join', { name: 'Người xem chiếu', uid: 'guest-mat-observer' });
+
+  const guests = ['Khách cụng ly một', 'Khách cụng ly hai'];
+  const seated = new Map<string, { seat: string; action: string }>();
+  const received = new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Không nhận đủ người ngồi chiếu')), 20_000);
+    observer.on('peer:update', (peer: { name: string; seat: string; action: string }) => {
+      if (!guests.includes(peer.name) || peer.action !== 'cheers' || !peer.seat?.includes(':mat:'))
+        return;
+      seated.set(peer.name, { seat: peer.seat, action: peer.action });
+      if (seated.size === guests.length) {
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+  });
+
+  const pages = await Promise.all(guests.map(() => browser.newPage()));
+  await Promise.all(pages.map((page) => page.goto('/')));
+  for (const [index, page] of pages.entries()) {
+    await enter(page, guests[index]);
+    await page.locator('#bAct').click();
+    await page.getByRole('button', { name: /Ngồi chiếu.*cụng ly/ }).click();
+    await page.waitForTimeout(400);
+  }
+  await received;
+  expect([...seated.values()].every((value) => value.action === 'cheers')).toBe(true);
+  expect(new Set([...seated.values()].map((value) => value.seat)).size).toBe(guests.length);
+
+  observer.close();
+  await Promise.all(pages.map((page) => page.close()));
+});

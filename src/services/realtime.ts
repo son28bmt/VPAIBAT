@@ -1,6 +1,7 @@
 import { io, type Socket } from 'socket.io-client';
 import type { ChatMessage, FightEvent, GardenState, OfficeLayout, Position } from '../types';
 import type { CharacterAppearance } from '../character';
+import type { MatSeatReply } from '../mat';
 
 export interface ChatReply {
   ok: boolean;
@@ -89,6 +90,15 @@ export class OfficeConnection {
   async plantGarden(): Promise<{ ok: boolean; garden?: GardenState; error?: string }> {
     if (!this.ready) throw new Error('Chưa kết nối server.');
     return this.socket.timeout(8000).emitWithAck('garden:plant', {});
+  }
+
+  async reserveMatSeat(matId: string, seatIds: string[]): Promise<MatSeatReply> {
+    if (!this.ready) throw new Error('Chưa kết nối server.');
+    return this.socket.timeout(8000).emitWithAck('mat:reserve', { matId, seatIds });
+  }
+
+  releaseMatSeat(seatId: string): void {
+    if (this.ready) this.socket.emit('mat:release', { seatId });
   }
 
   async startFight(

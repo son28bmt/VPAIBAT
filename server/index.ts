@@ -12,6 +12,7 @@ import { cleanName, cleanTag, cleanText, cleanUid, validateLayout } from './vali
 import type { CharacterAppearance } from '../src/character';
 import { normalizeCharacterAppearance } from '../src/character';
 import { canPlantGarden } from '../src/garden';
+import { getMats, matSeatIsFree, matSeats } from '../src/mat';
 
 try {
   process.loadEnvFile?.('.env');
@@ -148,6 +149,7 @@ interface Session {
   ry: number;
   seat: string | null;
   action: Action | null;
+  matSeat: string | null;
   fightUntil: number;
   lastFightAt: number;
   appearance: CharacterAppearance;
@@ -218,6 +220,7 @@ io.on('connection', (socket) => {
         ry: Math.PI,
         seat: null,
         action: null,
+        matSeat: null,
         fightUntil: 0,
         lastFightAt: 0,
         appearance: normalizeCharacterAppearance(payload?.appearance),
@@ -231,6 +234,44 @@ io.on('connection', (socket) => {
     },
   );
 
+  socket.on('mat:reserve', (payload: { matId?: unknown; seatIds?: unknown }, ack?: Acknowledge) => {
+    const session = sessions.get(socket.id);
+    if (!session) {
+      ack?.({ ok: false, error: 'Bạn cần vào văn phòng trước khi ngồi chiếu.' });
+      return;
+    }
+    const mat = getMats(store.get().layout).find((item) => item.id === payload?.matId);
+    if (!mat || !Array.isArray(payload?.seatIds)) {
+      ack?.({ ok: false, error: 'Chiếu nhậu không còn trong bố cục.' });
+      return;
+    }
+    const seats = matSeats(mat);
+    const chosen = payload.seatIds
+      .map((id) => seats.find((candidate) => candidate.id === id))
+      .find(
+        (candidate) =>
+          candidate && matSeatIsFree(candidate.id, sessions.values(), session.socketId),
+      );
+    if (!chosen) {
+      ack?.({ ok: false, error: 'Chiếu nhậu đã hết chỗ trống phù hợp.' });
+      return;
+    }
+    session.matSeat = chosen.id;
+    session.seat = chosen.id;
+    session.action = null;
+    socket.broadcast.emit('peer:update', peerOf(session));
+    ack?.({ ok: true, seat: chosen });
+  });
+
+  socket.on('mat:release', (payload: { seatId?: unknown }) => {
+    const session = sessions.get(socket.id);
+    if (!session || session.matSeat !== payload?.seatId) return;
+    session.matSeat = null;
+    session.seat = null;
+    if (session.action === 'cheers') session.action = null;
+    socket.broadcast.emit('peer:update', peerOf(session));
+  });
+
   socket.on(
     'presence',
     (payload: { x?: unknown; z?: unknown; ry?: unknown; seat?: unknown; action?: unknown }) => {
@@ -243,16 +284,40 @@ io.on('connection', (socket) => {
       session.x = Math.max(-100, Math.min(100, x));
       session.z = Math.max(-100, Math.min(100, z));
       session.ry = ry;
-      session.seat = typeof payload?.seat === 'string' ? payload.seat.slice(0, 60) : null;
+      const requestedSeat = typeof payload?.seat === 'string' ? payload.seat.slice(0, 70) : null;
+      let reservedSeat = session.matSeat;
+      if (requestedSeat?.includes(':mat:')) {
+        const validSeat = getMats(store.get().layout)
+          .flatMap(matSeats)
+          .find((candidate) => candidate.id === requestedSeat);
+        const occupied = !matSeatIsFree(requestedSeat, sessions.values(), session.socketId);
+        if (!validSeat || occupied) {
+          reservedSeat = null;
+          socket.emit('mat:unavailable');
+        } else reservedSeat = requestedSeat;
+        session.matSeat = reservedSeat;
+        session.seat = reservedSeat;
+      } else session.seat = reservedSeat || requestedSeat;
       session.action =
         payload?.action === 'dance' ||
         payload?.action === 'pray' ||
         payload?.action === 'poo' ||
         payload?.action === 'drink' ||
         payload?.action === 'smoke' ||
-        payload?.action === 'call'
+        payload?.action === 'call' ||
+        (payload?.action === 'cheers' && session.matSeat === requestedSeat && !!requestedSeat)
           ? payload.action
           : null;
+      if (session.action === 'cheers' && session.matSeat) {
+        const position = getMats(store.get().layout)
+          .flatMap(matSeats)
+          .find((candidate) => candidate.id === session.matSeat);
+        if (position) {
+          session.x = position.x;
+          session.z = position.z;
+          session.ry = position.ry;
+        }
+      }
       socket.broadcast.emit('peer:update', peerOf(session));
     },
   );
@@ -415,6 +480,19 @@ io.on('connection', (socket) => {
             layout: store.get().layout,
           });
           return;
+        }
+        const validMatSeats = new Set(
+          getMats(saved)
+            .flatMap(matSeats)
+            .map((seat) => seat.id),
+        );
+        for (const session of sessions.values()) {
+          if (!session.matSeat || validMatSeats.has(session.matSeat)) continue;
+          session.matSeat = null;
+          session.seat = null;
+          if (session.action === 'cheers') session.action = null;
+          io.to(session.socketId).emit('mat:unavailable');
+          socket.broadcast.emit('peer:update', peerOf(session));
         }
         io.emit('layout:updated', saved);
         ack?.({ ok: true, layout: saved });

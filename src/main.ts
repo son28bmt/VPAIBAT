@@ -37,6 +37,8 @@ const world = createOffice({
       })
       .catch((error) => toast(error instanceof Error ? error.message : 'Mất kết nối server.'));
   },
+  onReserveMatSeat: (matId, seatIds) => connection.reserveMatSeat(matId, seatIds),
+  onReleaseMatSeat: (seatId) => connection.releaseMatSeat(seatId),
 });
 const peers = new Map<string, Peer>();
 let self: Peer | null = null;
@@ -137,6 +139,10 @@ connection.socket.on('tags:updated', (value: Record<string, string>) => {
 connection.socket.on('garden:updated', (garden: GardenState) => world.setGarden(garden));
 connection.socket.on('fight:started', (event) => {
   if (connection.socket.id) world.startFight(event, connection.socket.id);
+});
+connection.socket.on('mat:unavailable', () => {
+  world.leaveMat();
+  toast('Chỗ ngồi trên chiếu đã thay đổi. Hãy chọn lại chỗ trống.');
 });
 connection.socket.on('disconnect', () => {
   online = false;

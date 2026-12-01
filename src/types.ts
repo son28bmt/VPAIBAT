@@ -7,6 +7,7 @@ export const ITEM_TYPES = [
   'plant',
   'garden',
   'water',
+  'mat',
   'cabinet',
   'shelf',
   'fan',
@@ -26,7 +27,7 @@ export const ITEM_TYPES = [
   'spot',
 ] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
-export type Action = 'dance' | 'pray' | 'poo' | 'drink' | 'smoke' | 'call' | 'fight';
+export type Action = 'dance' | 'pray' | 'poo' | 'drink' | 'smoke' | 'call' | 'cheers' | 'fight';
 export interface OfficeItem {
   id: string;
   t: ItemType;

@@ -8,6 +8,7 @@ const TYPES = new Set([
   'plant',
   'garden',
   'water',
+  'mat',
   'cabinet',
   'shelf',
   'fan',
@@ -26,7 +27,16 @@ const TYPES = new Set([
   'potty',
   'spot',
 ]);
-const ACTIONS = new Set<Action>(['dance', 'pray', 'poo', 'drink', 'smoke', 'call', 'fight']);
+const ACTIONS = new Set<Action>([
+  'dance',
+  'pray',
+  'poo',
+  'drink',
+  'smoke',
+  'call',
+  'cheers',
+  'fight',
+]);
 
 export function cleanName(value: unknown): string {
   return (
@@ -103,7 +113,7 @@ export function validateLayout(input: unknown): OfficeLayout | null {
 
   return {
     version: finite(raw.version, Date.now(), 0, Number.MAX_SAFE_INTEGER),
-    schemaVersion: finite(raw.schemaVersion, 1, 1, 3),
+    schemaVersion: finite(raw.schemaVersion, 1, 1, 4),
     room,
     items,
     updatedAt: finite(raw.updatedAt, Date.now(), 0, Number.MAX_SAFE_INTEGER),

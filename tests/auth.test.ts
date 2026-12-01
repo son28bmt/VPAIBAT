@@ -5,6 +5,7 @@ import { validateLayout } from '../server/validation';
 import { DEFAULT_CHARACTER_APPEARANCE, normalizeCharacterAppearance } from '../src/character';
 import { chooseActionSlot } from '../src/action-slots';
 import { GARDEN_LIFETIME_MS, canPlantGarden, gardenStageAt } from '../src/garden';
+import { DEFAULT_MAT, getMats, matSeats } from '../src/mat';
 
 test('admin token is signed, expires and can be revoked', () => {
   const auth = createAuth({
@@ -59,6 +60,13 @@ test('layout validation rejects invalid object type and clamps valid room dimens
     actionPoints?.items.map((item) => item.k),
     ['smoke', 'call'],
   );
+  const drinkingMat = validateLayout({
+    schemaVersion: 4,
+    room: [14, 14],
+    items: [{ id: 'mat', t: 'mat', x: 1, z: 2, r: 0 }],
+  });
+  assert.equal(drinkingMat?.schemaVersion, 4);
+  assert.equal(drinkingMat?.items[0].t, 'mat');
   const legacyLayout = validateLayout({ room: [14, 14], items: [] });
   assert.equal(legacyLayout?.schemaVersion, 1);
   const currentLayoutWithoutGarden = validateLayout({
@@ -108,4 +116,15 @@ test('action spots assign separate positions to multiple guests', () => {
   ]) {
     assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 1);
   }
+});
+
+test('mat seats are distinct and available to three guests', () => {
+  const seats = matSeats({ ...DEFAULT_MAT });
+  assert.equal(seats.length, 6);
+  for (let index = 0; index < seats.length; index++)
+    for (let other = index + 1; other < seats.length; other++)
+      assert.ok(
+        Math.hypot(seats[index].x - seats[other].x, seats[index].z - seats[other].z) >= 1.3,
+      );
+  assert.equal(getMats(null).length, 1);
 });
