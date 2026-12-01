@@ -755,6 +755,42 @@ export function createScene(options) {
     [la, ra].forEach((a) => M(so(0.07), skinMat, 0, -0.52, 0, a));
     [ll, rl].forEach((l) => M(new T.BoxGeometry(0.16, 0.08, 0.26), eyeMat, 0, -0.66, 0.05, l));
 
+    const cigarette = new T.Group();
+    cigarette.position.set(0.06, -0.49, 0.04);
+    cigarette.rotation.z = Math.PI / 2;
+    const cigarettePaper = new T.Mesh(
+      new T.CylinderGeometry(0.018, 0.018, 0.22, 8),
+      new T.MeshStandardMaterial({ color: 0xf5eee2 }),
+    );
+    cigarettePaper.castShadow = true;
+    cigarette.add(cigarettePaper);
+    const filter = new T.Mesh(
+      new T.CylinderGeometry(0.019, 0.019, 0.045, 8),
+      new T.MeshStandardMaterial({ color: 0xd19a63 }),
+    );
+    filter.position.y = -0.085;
+    cigarette.add(filter);
+    const ember = new T.Mesh(
+      new T.SphereGeometry(0.022, 8, 6),
+      new T.MeshBasicMaterial({ color: 0xff5b2e }),
+    );
+    ember.position.y = 0.112;
+    cigarette.add(ember);
+    const smoke = [];
+    for (let index = 0; index < 3; index++) {
+      const material = new T.MeshBasicMaterial({
+        color: 0xe8edf1,
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false,
+      });
+      const puff = new T.Mesh(new T.SphereGeometry(0.07, 10, 8), material);
+      cigarette.add(puff);
+      smoke.push(puff);
+    }
+    cigarette.visible = false;
+    ra.add(cigarette);
+
     const cap = new T.Group();
     M(cy(0.21, 0.21, 0.08), bodyMat, 0, 1.46, 0, cap);
     M(new T.BoxGeometry(0.38, 0.05, 0.2), bodyMat, 0, 1.43, 0.12, cap);
@@ -803,6 +839,9 @@ export function createScene(options) {
       ll,
       rl,
       inc,
+      cigarette,
+      ember,
+      smoke,
       key: '',
       appearance: look,
       applyAppearance(next) {
@@ -925,6 +964,20 @@ export function createScene(options) {
     u.ll.rotation.x = ll;
     u.rl.rotation.x = rl;
     u.inc.visible = act === 'pray';
+    u.cigarette.visible = act === 'smoke';
+    if (act === 'smoke') {
+      u.ember.scale.setScalar(0.8 + Math.sin(t * 12) * 0.16);
+      u.smoke.forEach((puff, index) => {
+        const age = (t * 0.48 + index / u.smoke.length) % 1;
+        puff.position.set(
+          Math.sin(t * 2.4 + index * 2) * (0.025 + age * 0.08),
+          0.14 + age * 0.62,
+          0,
+        );
+        puff.scale.setScalar(0.45 + age * 1.7);
+        puff.material.opacity = (1 - age) * 0.36;
+      });
+    }
   }
   function setLabel(g, name, tag) {
     const k = name + '|' + tag;
