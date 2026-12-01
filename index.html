@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#263345" />
+    <title>AIBAT · Văn phòng 3D</title>
+  </head>
+  <body class="not-entered">
+    <canvas id="c" aria-label="Văn phòng 3D"></canvas>
+    <header id="top">
+      <span id="st" role="status">Đang khởi tạo văn phòng…</span>
+      <button id="bUser" title="Quản trị viên">👤 Khách</button>
+      <button id="bEdit" hidden>🛠 Thiết kế</button>
+      <button id="bAdmin" hidden>🏷 Thẻ</button>
+      <button id="bStand" hidden>Đứng dậy</button>
+      <button id="bAct" title="Hoạt động">🎭</button>
+      <button id="bStyle" title="Trang trí nhân vật" aria-label="Trang trí nhân vật" hidden>
+        🎨
+      </button>
+      <button id="zo" aria-label="Thu nhỏ">−</button>
+      <button id="zi" aria-label="Phóng to">+</button>
+      <button id="bChat">💬 Chat</button>
+    </header>
+    <div id="joy" aria-label="Điều khiển di chuyển"><div id="kn"></div></div>
+    <div id="hint">WASD / phím mũi tên để đi<br />Click ghế để ngồi · Kéo để xoay</div>
+    <section id="chat" class="pan" hidden aria-label="Chat văn phòng">
+      <div class="panel-head">
+        <b>Chat văn phòng</b><span id="chatStatus">Đang kết nối…</span
+        ><button id="x1" aria-label="Đóng Chat">✕</button>
+      </div>
+      <div id="msgs" role="log" aria-live="polite"></div>
+      <form id="chatForm" class="r">
+        <input
+          id="inp"
+          maxlength="300"
+          autocomplete="off"
+          placeholder="Nhắn tin bằng tên của bạn…"
+          aria-label="Tin nhắn"
+        /><button id="send" class="p" type="submit">Gửi</button>
+      </form>
+    </section>
+    <section id="adm" class="pan" hidden>
+      <div class="panel-head"><b>Thẻ thành viên đang online</b><button id="x2">Đóng</button></div>
+      <div id="admL"></div>
+    </section>
+    <section id="stylePanel" class="pan style-panel" hidden aria-label="Trang trí nhân vật">
+      <div class="panel-head">
+        <b>Tự trang trí nhân vật</b><span>Mọi người trong phòng đều thấy</span
+        ><button id="xStyle" aria-label="Đóng trang trí nhân vật">✕</button>
+      </div>
+      <div class="appearance-grid">
+        <label>Áo <input id="styleShirt" type="color" value="#4f7cff" /></label>
+        <label>Quần <input id="stylePants" type="color" value="#2a3350" /></label>
+        <label>Da <input id="styleSkin" type="color" value="#f2c9a5" /></label>
+        <label>Tóc <input id="styleHair" type="color" value="#27222b" /></label>
+        <label class="style-accessory"
+          >Phụ kiện
+          <select id="styleAccessory" aria-label="Phụ kiện"></select>
+        </label>
+      </div>
+      <div class="appearance-actions">
+        <button id="styleRandom">🎲 Ngẫu nhiên</button><button id="styleReset">Mặc định</button>
+      </div>
+    </section>
+    <section id="ed" class="pan editor" hidden>
+      <div class="panel-head">
+        <b>Thiết kế văn phòng</b><span id="layoutStatus">Bố cục đã xuất bản</span
+        ><button id="eUseRemote" hidden>Dùng bản mới nhất</button>
+      </div>
+      <div id="pal" class="palette"></div>
+      <div class="r wrap">
+        <button id="eUndo">↶ Hoàn tác</button><button id="eRedo">↷ Làm lại</button
+        ><button id="eRot">⟳ Xoay</button><button id="eDup">⧉ Nhân đôi</button
+        ><button id="eLen">Dài +</button><button id="eLen2">Ngắn −</button
+        ><button id="eH">↕ Cao/lửng</button><button id="eDel">Xoá</button>
+      </div>
+      <div class="r wrap">
+        <b>Phòng:</b><button id="rwm">Rộng −</button><button id="rwp">Rộng +</button
+        ><button id="rdm">Sâu −</button><button id="rdp">Sâu +</button
+        ><span id="rInfo">14 × 14 m</span>
+      </div>
+      <div class="r wrap">
+        <button id="eDraft">Lưu nháp</button><button id="eLoadDraft">Mở nháp</button
+        ><button id="eSave" class="p">Xuất bản</button><button id="eReset">Mặc định</button
+        ><button id="eX">Thoát</button>
+      </div>
+    </section>
+    <section id="act" class="pan actions" hidden aria-label="Hoạt động"></section>
+    <div id="toast" role="status"></div>
+    <div id="gate" class="overlay">
+      <form id="entryForm" class="authbox">
+        <div class="brand">AIBAT</div>
+        <h1>Văn phòng 3D</h1>
+        <p>Nhập tên để tham gia, không cần tài khoản.</p>
+        <label for="displayName">Tên hiển thị</label
+        ><input
+          id="displayName"
+          maxlength="24"
+          autocomplete="name"
+          placeholder="Tên của bạn"
+          required
+        />
+        <div class="r">
+          <button id="enter" class="p" type="submit">Vào văn phòng</button
+          ><button id="openAdmin" type="button">🔐 Admin</button>
+        </div>
+        <small id="entryStatus">Chat và trạng thái online được đồng bộ qua server.</small>
+      </form>
+    </div>
+    <div id="adminModal" class="overlay" hidden>
+      <section class="authbox" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
+        <h2 id="adminTitle">Quản trị viên</h2>
+        <p id="adminState">Đăng nhập bằng tài khoản được cấp để thiết kế văn phòng.</p>
+        <form id="adminForm">
+          <label for="adminName">Tài khoản</label
+          ><input id="adminName" autocomplete="username" value="admin" required /><label
+            for="adminPass"
+            >Mật khẩu</label
+          ><input id="adminPass" type="password" autocomplete="current-password" required />
+          <div class="r">
+            <button id="adminLogin" class="p" type="submit">Đăng nhập</button
+            ><button id="closeAdmin" type="button">Đóng</button>
+          </div>
+        </form>
+        <div id="adminSession" hidden>
+          <div class="r">
+            <button id="adminLogout">Đăng xuất</button><button id="closeAdmin2">Đóng</button>
+          </div>
+        </div>
+      </section>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

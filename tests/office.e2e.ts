@@ -1,0 +1,143 @@
+import { expect, test } from '@playwright/test';
+import { io } from 'socket.io-client';
+
+async function enter(page: import('@playwright/test').Page, name: string): Promise<void> {
+  await page.getByLabel('Tên hiển thị').fill(name);
+  await page.getByRole('button', { name: 'Vào văn phòng' }).click();
+  await expect(page.getByRole('button', { name: /Chat/ })).toBeVisible();
+  await expect(page.getByText(/người trong văn phòng/)).toBeVisible();
+}
+
+test('guests enter with only a name and exchange persisted chat messages', async ({
+  browser,
+}, testInfo) => {
+  const alice = await browser.newPage();
+  const bob = await browser.newPage();
+  const errors: string[] = [];
+  alice.on('pageerror', (error) => errors.push(error.message));
+  bob.on('pageerror', (error) => errors.push(error.message));
+  await Promise.all([alice.goto('/'), bob.goto('/')]);
+  await enter(alice, 'Alice khách');
+  await enter(bob, 'Bob khách');
+
+  await alice.getByRole('button', { name: /Chat/ }).click();
+  await alice.getByLabel('Tin nhắn').fill('Chào Bob, không cần tài khoản!');
+  await alice.getByRole('button', { name: 'Gửi' }).click();
+  await expect(bob.getByRole('button', { name: /Chat \(1\)/ })).toBeVisible();
+  await bob.getByRole('button', { name: /Chat/ }).click();
+  await expect(bob.getByText('Chào Bob, không cần tài khoản!')).toBeVisible();
+  await alice.screenshot({ path: testInfo.outputPath('office-chat.png') });
+
+  await bob.reload();
+  await enter(bob, 'Bob khách');
+  await bob.getByRole('button', { name: /Chat/ }).click();
+  await expect(bob.getByText('Chào Bob, không cần tài khoản!')).toBeVisible();
+  await alice.getByLabel('Tin nhắn').fill('Bong bóng trên avatar');
+  await alice.getByRole('button', { name: 'Gửi' }).click();
+  await expect(bob.getByText('Bong bóng trên avatar')).toBeVisible();
+  await bob.getByRole('button', { name: 'Đóng Chat' }).click();
+  await bob.screenshot({ path: testInfo.outputPath('avatar-chat-bubble.png') });
+  expect(errors).toEqual([]);
+  await Promise.all([alice.close(), bob.close()]);
+});
+
+test('server enforces admin authorization for publishing layout', async ({ page }) => {
+  await page.goto('/');
+  await enter(page, 'Người dùng thường');
+  await expect(page.getByRole('button', { name: /Thiết kế/ })).toBeHidden();
+
+  await page.getByRole('button', { name: /Người dùng thường/ }).click();
+  await page.getByLabel('Tài khoản').fill('admin');
+  await page.getByLabel('Mật khẩu').fill('wrong');
+  await page.getByRole('button', { name: 'Đăng nhập' }).click();
+  await expect(page.getByText('Sai tài khoản hoặc mật khẩu.')).toBeVisible();
+
+  await page.getByLabel('Mật khẩu').fill('e2e-private-pass');
+  await page.getByRole('button', { name: 'Đăng nhập' }).click();
+  await expect(page.getByRole('button', { name: /Thiết kế/ })).toBeVisible();
+  await page.getByRole('button', { name: /Thiết kế/ }).click();
+  await page.getByRole('button', { name: 'Xuất bản' }).click();
+  await expect(page.getByText('Đã xuất bản bố cục cho cả văn phòng.')).toBeVisible();
+});
+
+test('a forged admin token cannot publish layout over the socket', async () => {
+  const socket = io('http://127.0.0.1:3001', { transports: ['websocket'] });
+  await new Promise<void>((resolve, reject) => {
+    socket.once('connect', resolve);
+    socket.once('connect_error', reject);
+  });
+  await socket.emitWithAck('join', { name: 'Kẻ giả mạo', uid: 'guest-forged-test' });
+  const reply = await socket.timeout(5000).emitWithAck('layout:save', {
+    token: 'forged.token',
+    layout: { version: 0, room: [14, 14], items: [] },
+  });
+  expect(reply.ok).toBe(false);
+  socket.close();
+});
+
+test('mobile guest can open chat without overflowing the viewport', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await enter(page, 'Khách điện thoại');
+  await page.getByRole('button', { name: /Chat/ }).click();
+  await expect(page.getByLabel('Tin nhắn')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+  await page.screenshot({ path: testInfo.outputPath('office-mobile.png') });
+});
+
+test('guest appearance is persisted and broadcast to other users', async ({
+  browser,
+}, testInfo) => {
+  const alice = await browser.newPage();
+  const bob = await browser.newPage();
+  await Promise.all([alice.goto('/'), bob.goto('/')]);
+  await enter(alice, 'Alice phong cách');
+  await enter(bob, 'Bob quan sát');
+
+  const observer = io('http://127.0.0.1:3001', { transports: ['websocket'] });
+  await new Promise<void>((resolve, reject) => {
+    observer.once('connect', resolve);
+    observer.once('connect_error', reject);
+  });
+  await observer.emitWithAck('join', { name: 'Người xem', uid: 'guest-style-observer' });
+
+  const appearanceUpdate = new Promise<{ appearance: { shirt: string; accessory: string } }>(
+    (resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Không nhận được appearance:update')), 5000);
+      observer.on(
+        'peer:update',
+        (peer: { name: string; appearance: { shirt: string; accessory: string } }) => {
+          if (
+            peer.name !== 'Alice phong cách' ||
+            peer.appearance.shirt !== '#e34f62' ||
+            peer.appearance.accessory !== 'crown'
+          )
+            return;
+          clearTimeout(timer);
+          resolve(peer);
+        },
+      );
+    },
+  );
+
+  await alice.getByRole('button', { name: 'Trang trí nhân vật' }).click();
+  await alice.locator('#styleShirt').fill('#e34f62');
+  await alice.locator('#styleAccessory').selectOption('crown');
+  const peer = await appearanceUpdate;
+  expect(peer.appearance.shirt).toBe('#e34f62');
+  expect(peer.appearance.accessory).toBe('crown');
+  observer.close();
+  await bob.close();
+  await alice.waitForTimeout(300);
+  await alice.getByRole('button', { name: 'Đóng trang trí nhân vật' }).click();
+  await alice.screenshot({ path: testInfo.outputPath('customized-avatar.png') });
+
+  await alice.reload();
+  await enter(alice, 'Alice phong cách');
+  await alice.getByRole('button', { name: 'Trang trí nhân vật' }).click();
+  await expect(alice.locator('#styleShirt')).toHaveValue('#e34f62');
+  await expect(alice.locator('#styleAccessory')).toHaveValue('crown');
+  await alice.close();
+});

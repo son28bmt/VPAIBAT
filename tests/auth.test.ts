@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createAuth } from '../server/auth';
+import { validateLayout } from '../server/validation';
+import { DEFAULT_CHARACTER_APPEARANCE, normalizeCharacterAppearance } from '../src/character';
+
+test('admin token is signed, expires and can be revoked', () => {
+  const auth = createAuth({
+    username: 'admin',
+    password: 'private-password',
+    secret: 'test-secret',
+    ttlMs: 60_000,
+  });
+  assert.equal(auth.login('admin', 'wrong'), null);
+  const session = auth.login('admin', 'private-password');
+  assert.ok(session);
+  assert.ok(auth.verify(session.token));
+  assert.equal(auth.verify(`${session.token}invalid`), null);
+  auth.revoke(session.token);
+  assert.equal(auth.verify(session.token), null);
+});
+
+test('layout validation rejects invalid object type and clamps valid room dimensions', () => {
+  assert.equal(
+    validateLayout({ room: [14, 14], items: [{ id: 'one', t: 'malicious', x: 0, z: 0, r: 0 }] }),
+    null,
+  );
+  const layout = validateLayout({
+    room: [2, 900],
+    items: [{ id: 'one', t: 'desk', x: 0, z: 0, r: 1, l: 3 }],
+  });
+  assert.ok(layout);
+  assert.deepEqual(layout.room, [8, 40]);
+});
+
+test('character appearance allows safe hex colors and only known accessories', () => {
+  assert.deepEqual(
+    normalizeCharacterAppearance({ shirt: '#e34f62', hair: 'red', accessory: 'unknown' }),
+    { ...DEFAULT_CHARACTER_APPEARANCE, shirt: '#e34f62' },
+  );
+  assert.equal(normalizeCharacterAppearance({ accessory: 'crown' }).accessory, 'crown');
+});
