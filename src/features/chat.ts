@@ -31,6 +31,8 @@ export class ChatController {
       if (!this.mayOpen()) return;
       el('adm').hidden = true;
       el('stylePanel').hidden = true;
+      el('fightTargets').hidden = true;
+      el('act').hidden = true;
       this.toggle(Boolean(el('chat').hidden));
     };
     el('x1').onclick = () => this.toggle(false);

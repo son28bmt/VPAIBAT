@@ -1,5 +1,5 @@
 import { io, type Socket } from 'socket.io-client';
-import type { ChatMessage, OfficeLayout, Position } from '../types';
+import type { ChatMessage, FightEvent, GardenState, OfficeLayout, Position } from '../types';
 import type { CharacterAppearance } from '../character';
 
 export interface ChatReply {
@@ -84,5 +84,17 @@ export class OfficeConnection {
   ): Promise<{ ok: boolean; error?: string }> {
     if (!this.ready) throw new Error('Chưa kết nối server.');
     return this.socket.timeout(8000).emitWithAck('tag:set', { uid, label, token });
+  }
+
+  async plantGarden(): Promise<{ ok: boolean; garden?: GardenState; error?: string }> {
+    if (!this.ready) throw new Error('Chưa kết nối server.');
+    return this.socket.timeout(8000).emitWithAck('garden:plant', {});
+  }
+
+  async startFight(
+    targetSessionId: string,
+  ): Promise<{ ok: boolean; event?: FightEvent; error?: string }> {
+    if (!this.ready) throw new Error('Chưa kết nối server.');
+    return this.socket.timeout(8000).emitWithAck('fight:start', { targetSessionId });
   }
 }

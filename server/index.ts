@@ -11,6 +11,7 @@ import { JsonStore } from './store';
 import { cleanName, cleanTag, cleanText, cleanUid, validateLayout } from './validation';
 import type { CharacterAppearance } from '../src/character';
 import { normalizeCharacterAppearance } from '../src/character';
+import { canPlantGarden } from '../src/garden';
 
 try {
   process.loadEnvFile?.('.env');
@@ -147,6 +148,8 @@ interface Session {
   ry: number;
   seat: string | null;
   action: Action | null;
+  fightUntil: number;
+  lastFightAt: number;
   appearance: CharacterAppearance;
   stamps: number[];
 }
@@ -174,6 +177,7 @@ function snapshotFor(session: Session) {
     chat: store.get().chat,
     layout: store.get().layout,
     tags: store.get().tags,
+    garden: store.get().garden,
   };
 }
 
@@ -214,6 +218,8 @@ io.on('connection', (socket) => {
         ry: Math.PI,
         seat: null,
         action: null,
+        fightUntil: 0,
+        lastFightAt: 0,
         appearance: normalizeCharacterAppearance(payload?.appearance),
         stamps: [],
       };
@@ -239,7 +245,10 @@ io.on('connection', (socket) => {
       session.ry = ry;
       session.seat = typeof payload?.seat === 'string' ? payload.seat.slice(0, 60) : null;
       session.action =
-        payload?.action === 'dance' || payload?.action === 'pray' || payload?.action === 'poo'
+        payload?.action === 'dance' ||
+        payload?.action === 'pray' ||
+        payload?.action === 'poo' ||
+        payload?.action === 'drink'
           ? payload.action
           : null;
       socket.broadcast.emit('peer:update', peerOf(session));
@@ -252,6 +261,65 @@ io.on('connection', (socket) => {
     session.appearance = normalizeCharacterAppearance(appearance);
     socket.broadcast.emit('peer:update', peerOf(session));
   });
+
+  socket.on(
+    'garden:plant',
+    guarded(async (_payload: unknown, ack?: (response: unknown) => void) => {
+      const session = sessions.get(socket.id);
+      if (!session) {
+        ack?.({ ok: false, error: 'Bạn cần vào văn phòng trước khi trồng cây.' });
+        return;
+      }
+      const garden = await store.update((state) => {
+        if (!canPlantGarden(state.garden.plantedAt)) return null;
+        state.garden = { plantedAt: Date.now(), plantedBy: session.name };
+        return state.garden;
+      });
+      if (!garden) {
+        ack?.({ ok: false, error: 'Cây hiện vẫn đang trong vòng đời 3 ngày.' });
+        return;
+      }
+      io.emit('garden:updated', garden);
+      ack?.({ ok: true, garden });
+    }),
+  );
+
+  socket.on(
+    'fight:start',
+    guarded(async (payload: { targetSessionId?: unknown }, ack?: (response: unknown) => void) => {
+      const attacker = sessions.get(socket.id);
+      const targetSessionId =
+        typeof payload?.targetSessionId === 'string' ? payload.targetSessionId : '';
+      const target = sessions.get(targetSessionId);
+      if (!attacker || !target || target.socketId === attacker.socketId) {
+        ack?.({ ok: false, error: 'Người được chọn không còn trong văn phòng.' });
+        return;
+      }
+      if (Math.hypot(attacker.x - target.x, attacker.z - target.z) > 4) {
+        ack?.({ ok: false, error: 'Hãy đi lại gần người đó trước khi đánh vui.' });
+        return;
+      }
+      const now = Date.now();
+      if (
+        attacker.fightUntil > now ||
+        target.fightUntil > now ||
+        now - attacker.lastFightAt < 4000
+      ) {
+        ack?.({ ok: false, error: 'Chờ một chút rồi hãy đánh vui tiếp nhé.' });
+        return;
+      }
+      const event = {
+        attackerSessionId: attacker.socketId,
+        targetSessionId: target.socketId,
+        at: now,
+        duration: 1800,
+      };
+      attacker.lastFightAt = target.lastFightAt = now;
+      attacker.fightUntil = target.fightUntil = now + event.duration;
+      io.emit('fight:started', event);
+      ack?.({ ok: true, event });
+    }),
+  );
 
   socket.on(
     'chat:send',

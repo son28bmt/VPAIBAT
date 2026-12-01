@@ -62,6 +62,8 @@ export class AppearanceController {
     }
     el('chat').hidden = true;
     el('adm').hidden = true;
+    el('fightTargets').hidden = true;
+    el('act').hidden = true;
     el('stylePanel').hidden = false;
     document.body.classList.add('panel-open');
     this.syncInputs();

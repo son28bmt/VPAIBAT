@@ -1,15 +1,21 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { ChatMessage, OfficeLayout } from '../src/types';
+import type { ChatMessage, GardenState, OfficeLayout } from '../src/types';
 import { validateChat, validateLayout } from './validation';
 
 export interface StoreState {
   layout: OfficeLayout | null;
   chat: ChatMessage[];
   tags: Record<string, string>;
+  garden: GardenState;
 }
 
-const EMPTY: StoreState = { layout: null, chat: [], tags: {} };
+const EMPTY: StoreState = {
+  layout: null,
+  chat: [],
+  tags: {},
+  garden: { plantedAt: null, plantedBy: null },
+};
 
 export class JsonStore {
   private state: StoreState = structuredClone(EMPTY);
@@ -37,6 +43,14 @@ export class JsonStore {
                   .map(([k, v]) => [k.slice(0, 80), String(v).slice(0, 24)]),
               )
             : {},
+        garden: {
+          plantedAt:
+            typeof raw.garden?.plantedAt === 'number' && Number.isFinite(raw.garden.plantedAt)
+              ? raw.garden.plantedAt
+              : null,
+          plantedBy:
+            typeof raw.garden?.plantedBy === 'string' ? raw.garden.plantedBy.slice(0, 24) : null,
+        },
       };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT')

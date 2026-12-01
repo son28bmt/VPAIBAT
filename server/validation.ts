@@ -6,6 +6,7 @@ const TYPES = new Set([
   'chair',
   'table',
   'plant',
+  'water',
   'cabinet',
   'shelf',
   'fan',
@@ -24,7 +25,7 @@ const TYPES = new Set([
   'potty',
   'spot',
 ]);
-const ACTIONS = new Set<Action>(['dance', 'pray', 'poo']);
+const ACTIONS = new Set<Action>(['dance', 'pray', 'poo', 'drink', 'fight']);
 
 export function cleanName(value: unknown): string {
   return (

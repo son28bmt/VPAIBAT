@@ -5,6 +5,7 @@ export const ITEM_TYPES = [
   'chair',
   'table',
   'plant',
+  'water',
   'cabinet',
   'shelf',
   'fan',
@@ -24,7 +25,7 @@ export const ITEM_TYPES = [
   'spot',
 ] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
-export type Action = 'dance' | 'pray' | 'poo';
+export type Action = 'dance' | 'pray' | 'poo' | 'drink' | 'fight';
 export interface OfficeItem {
   id: string;
   t: ItemType;
@@ -68,6 +69,17 @@ export interface Snapshot {
   chat: ChatMessage[];
   layout: OfficeLayout | null;
   tags: Record<string, string>;
+  garden: GardenState;
+}
+export interface GardenState {
+  plantedAt: number | null;
+  plantedBy: string | null;
+}
+export interface FightEvent {
+  attackerSessionId: string;
+  targetSessionId: string;
+  at: number;
+  duration: number;
 }
 export type Result<T = undefined> =
   { ok: true; data: T } | { ok: false; error: string; code?: string };

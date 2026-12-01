@@ -141,3 +141,103 @@ test('guest appearance is persisted and broadcast to other users', async ({
   await expect(alice.locator('#styleAccessory')).toHaveValue('crown');
   await alice.close();
 });
+
+test('garden planting and playful fight are validated and broadcast', async () => {
+  const alice = io('http://127.0.0.1:3001', { transports: ['websocket'] });
+  const bob = io('http://127.0.0.1:3001', { transports: ['websocket'] });
+  const connect = (socket: typeof alice) =>
+    new Promise<void>((resolve, reject) => {
+      socket.once('connect', resolve);
+      socket.once('connect_error', reject);
+    });
+  await Promise.all([connect(alice), connect(bob)]);
+  const aliceJoin = await alice.emitWithAck('join', {
+    name: 'Alice vườn',
+    uid: 'guest-garden-alice',
+  });
+  const bobJoin = await bob.emitWithAck('join', { name: 'Bob vườn', uid: 'guest-garden-bob' });
+
+  const gardenUpdate = new Promise<{ plantedBy: string }>((resolve) =>
+    bob.once('garden:updated', resolve),
+  );
+  const planted = await alice.emitWithAck('garden:plant', {});
+  expect(planted.ok).toBe(true);
+  expect((await gardenUpdate).plantedBy).toBe('Alice vườn');
+
+  const invalid = await alice.emitWithAck('fight:start', { targetSessionId: 'not-online' });
+  expect(invalid.ok).toBe(false);
+  alice.emit('presence', { x: 0, z: 0, ry: 0, seat: null, action: null });
+  bob.emit('presence', { x: 1, z: 0, ry: 0, seat: null, action: null });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const fightStarted = new Promise<{ attackerSessionId: string; targetSessionId: string }>(
+    (resolve) => bob.once('fight:started', resolve),
+  );
+  const fight = await alice.emitWithAck('fight:start', { targetSessionId: bobJoin.self.sessionId });
+  expect(fight.ok).toBe(true);
+  const event = await fightStarted;
+  expect(event.attackerSessionId).toBe(aliceJoin.self.sessionId);
+  expect(event.targetSessionId).toBe(bobJoin.self.sessionId);
+  alice.close();
+  bob.close();
+});
+
+test('fight action offers online guests as selectable targets', async ({ browser }) => {
+  const alice = await browser.newPage();
+  const bob = await browser.newPage();
+  const observer = io('http://127.0.0.1:3001', { transports: ['websocket'] });
+  const connect = () =>
+    new Promise<void>((resolve, reject) => {
+      observer.once('connect', resolve);
+      observer.once('connect_error', reject);
+    });
+  await connect();
+  const started = new Promise<{ attackerSessionId: string; targetSessionId: string }>((resolve) =>
+    observer.once('fight:started', resolve),
+  );
+  await Promise.all([alice.goto('/'), bob.goto('/')]);
+  await enter(alice, 'Alice thách đấu');
+  await enter(bob, 'Bob mục tiêu');
+  await expect(alice.getByText(/2 người trong văn phòng/)).toBeVisible();
+
+  await alice.locator('#bAct').click();
+  await alice.getByRole('button', { name: /Đánh vui/ }).click();
+  await expect(alice.locator('#fightTargets')).toBeVisible();
+  const targetButton = alice
+    .locator('#fightTargetList')
+    .getByRole('button', { name: /Bob mục tiêu/ });
+  await expect(targetButton).toBeVisible();
+  await targetButton.click();
+  const event = await started;
+  expect(event.attackerSessionId).toBeTruthy();
+  expect(event.targetSessionId).not.toBe(event.attackerSessionId);
+
+  observer.close();
+  await Promise.all([alice.close(), bob.close()]);
+});
+
+test('guest can walk to a water dispenser and drink', async ({ page }, testInfo) => {
+  const observer = io('http://127.0.0.1:3001', { transports: ['websocket'] });
+  await new Promise<void>((resolve, reject) => {
+    observer.once('connect', resolve);
+    observer.once('connect_error', reject);
+  });
+  await observer.emitWithAck('join', { name: 'Người xem nước', uid: 'guest-water-observer' });
+  const drinking = new Promise<{ action: string }>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Không thấy hành động uống nước')), 12_000);
+    observer.on('peer:update', (peer: { name: string; action: string }) => {
+      if (peer.name !== 'Khách uống nước' || peer.action !== 'drink') return;
+      clearTimeout(timer);
+      resolve(peer);
+    });
+  });
+
+  await page.goto('/');
+  await enter(page, 'Khách uống nước');
+  await page.locator('#bAct').click();
+  await page.getByRole('button', { name: /Rót nước uống/ }).click();
+  const peer = await drinking;
+  expect(peer.action).toBe('drink');
+  await page.screenshot({ path: testInfo.outputPath('water-drinking.png') });
+  observer.close();
+  await page.close();
+});

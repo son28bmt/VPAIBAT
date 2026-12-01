@@ -5,7 +5,7 @@ import { ChatController } from './features/chat';
 import { createOffice } from './office/OfficeWorld';
 import { OfficeConnection } from './services/realtime';
 import { guestId } from './services/storage';
-import type { OfficeLayout, Peer, Snapshot } from './types';
+import type { GardenState, OfficeLayout, Peer, Snapshot } from './types';
 import { el, toast } from './ui/dom';
 import { EditorController } from './ui/editor';
 
@@ -16,6 +16,27 @@ const world = createOffice({
   toast,
   onPresence: (position) => connection.presence(position),
   onChange: (layout) => editor?.changed(layout),
+  onPlantGarden: () => {
+    if (!auth.entered) return;
+    void connection
+      .plantGarden()
+      .then((reply) =>
+        toast(
+          reply.ok
+            ? 'Đã gieo hạt. Hãy quay lại chăm cây mỗi ngày!'
+            : reply.error || 'Không thể gieo hạt.',
+        ),
+      )
+      .catch((error) => toast(error instanceof Error ? error.message : 'Mất kết nối server.'));
+  },
+  onFight: (targetSessionId) => {
+    void connection
+      .startFight(targetSessionId)
+      .then((reply) => {
+        if (!reply.ok) toast(reply.error || 'Không thể bắt đầu đánh vui.');
+      })
+      .catch((error) => toast(error instanceof Error ? error.message : 'Mất kết nối server.'));
+  },
 });
 const peers = new Map<string, Peer>();
 let self: Peer | null = null;
@@ -84,6 +105,7 @@ connection.socket.on('init', (snapshot: Snapshot) => {
   snapshot.peers.forEach((peer) => peers.set(peer.sessionId, peer));
   tags = snapshot.tags;
   world.setTags(tags);
+  world.setGarden(snapshot.garden);
   if (snapshot.layout) editor?.received(snapshot.layout);
   syncPeers(true);
   updateStatus();
@@ -112,6 +134,10 @@ connection.socket.on('tags:updated', (value: Record<string, string>) => {
   world.setTags(tags);
   if (!el('adm').hidden) renderTags();
 });
+connection.socket.on('garden:updated', (garden: GardenState) => world.setGarden(garden));
+connection.socket.on('fight:started', (event) => {
+  if (connection.socket.id) world.startFight(event, connection.socket.id);
+});
 connection.socket.on('disconnect', () => {
   online = false;
   peers.clear();
@@ -131,6 +157,8 @@ el('bAdmin').onclick = () => {
   }
   el('chat').hidden = true;
   el('stylePanel').hidden = true;
+  el('act').hidden = true;
+  el('fightTargets').hidden = true;
   el('adm').hidden = false;
   document.body.classList.add('panel-open');
   renderTags();

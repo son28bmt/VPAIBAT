@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createAuth } from '../server/auth';
 import { validateLayout } from '../server/validation';
 import { DEFAULT_CHARACTER_APPEARANCE, normalizeCharacterAppearance } from '../src/character';
+import { GARDEN_LIFETIME_MS, canPlantGarden, gardenStageAt } from '../src/garden';
 
 test('admin token is signed, expires and can be revoked', () => {
   const auth = createAuth({
@@ -31,6 +32,11 @@ test('layout validation rejects invalid object type and clamps valid room dimens
   });
   assert.ok(layout);
   assert.deepEqual(layout.room, [8, 40]);
+  assert.equal(
+    validateLayout({ room: [14, 14], items: [{ id: 'water', t: 'water', x: 0, z: 0, r: 0 }] })
+      ?.items[0].t,
+    'water',
+  );
 });
 
 test('character appearance allows safe hex colors and only known accessories', () => {
@@ -39,4 +45,16 @@ test('character appearance allows safe hex colors and only known accessories', (
     { ...DEFAULT_CHARACTER_APPEARANCE, shirt: '#e34f62' },
   );
   assert.equal(normalizeCharacterAppearance({ accessory: 'crown' }).accessory, 'crown');
+});
+
+test('garden progresses from seed to death across three days before allowing replanting', () => {
+  const plantedAt = 1_000_000;
+  assert.equal(gardenStageAt(null, plantedAt), -1);
+  assert.equal(gardenStageAt(plantedAt, plantedAt), 0);
+  assert.equal(gardenStageAt(plantedAt, plantedAt + 6 * 60 * 60 * 1000), 1);
+  assert.equal(gardenStageAt(plantedAt, plantedAt + 24 * 60 * 60 * 1000), 2);
+  assert.equal(gardenStageAt(plantedAt, plantedAt + 60 * 60 * 60 * 1000), 3);
+  assert.equal(gardenStageAt(plantedAt, plantedAt + GARDEN_LIFETIME_MS), 4);
+  assert.equal(canPlantGarden(plantedAt, plantedAt + 2 * 24 * 60 * 60 * 1000), false);
+  assert.equal(canPlantGarden(plantedAt, plantedAt + GARDEN_LIFETIME_MS), true);
 });

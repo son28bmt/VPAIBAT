@@ -23,7 +23,9 @@
       <button id="bChat">💬 Chat</button>
     </header>
     <div id="joy" aria-label="Điều khiển di chuyển"><div id="kn"></div></div>
-    <div id="hint">WASD / phím mũi tên để đi<br />Click ghế để ngồi · Kéo để xoay</div>
+    <div id="hint">
+      WASD / phím mũi tên để đi<br />Click ghế để ngồi · Bình nước để uống · Kéo để xoay
+    </div>
     <section id="chat" class="pan" hidden aria-label="Chat văn phòng">
       <div class="panel-head">
         <b>Chat văn phòng</b><span id="chatStatus">Đang kết nối…</span
@@ -87,6 +89,17 @@
       </div>
     </section>
     <section id="act" class="pan actions" hidden aria-label="Hoạt động"></section>
+    <section
+      id="fightTargets"
+      class="pan actions fight-targets"
+      hidden
+      aria-label="Chọn người đánh vui"
+    >
+      <div class="panel-head">
+        <b>Chọn người để đánh vui</b><button id="xFight" aria-label="Đóng chọn người">✕</button>
+      </div>
+      <div id="fightTargetList"></div>
+    </section>
     <div id="toast" role="status"></div>
     <div id="gate" class="overlay">
       <form id="entryForm" class="authbox">
