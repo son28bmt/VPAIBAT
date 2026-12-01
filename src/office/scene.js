@@ -518,6 +518,66 @@ export function createScene(options) {
         cyl(0.11, 0.2, 0xe6d9b6, x, 0.22, 1.05, g);
         cyl(0.075, 0.11, 0xc88b32, x, 0.37, 1.05, g);
       });
+
+      const beerBottle = (x, z, rotation = 0, label = 0xf4c542) => {
+        const bottle = new T.Group();
+        bottle.position.set(x, 0.18, z);
+        bottle.rotation.y = rotation;
+        const body = new T.Mesh(
+          new T.CylinderGeometry(0.07, 0.08, 0.38, 10),
+          new T.MeshStandardMaterial({ color: 0x225d32, roughness: 0.3 }),
+        );
+        body.castShadow = true;
+        bottle.add(body);
+        const neck = new T.Mesh(
+          new T.CylinderGeometry(0.035, 0.04, 0.16, 10),
+          new T.MeshStandardMaterial({ color: 0x286c3a, roughness: 0.25 }),
+        );
+        neck.position.y = 0.27;
+        bottle.add(neck);
+        const cap = new T.Mesh(
+          new T.CylinderGeometry(0.04, 0.04, 0.025, 10),
+          new T.MeshStandardMaterial({ color: 0xd7b451, metalness: 0.45 }),
+        );
+        cap.position.y = 0.365;
+        bottle.add(cap);
+        const band = new T.Mesh(
+          new T.CylinderGeometry(0.082, 0.082, 0.1, 10),
+          new T.MeshStandardMaterial({ color: label, roughness: 0.5 }),
+        );
+        band.position.y = -0.04;
+        bottle.add(band);
+        g.add(bottle);
+      };
+      const beerCan = (x, z, color = 0xe2b72c) => {
+        const can = cyl(0.075, 0.28, color, x, 0.2, z, g);
+        const top = cyl(0.062, 0.008, 0xe9ecef, x, 0.344, z, g);
+        top.castShadow = can.castShadow = true;
+      };
+
+      // Thùng bia cạnh chiếu: khung gỗ và 12 chai xếp 3 × 4.
+      b(1.05, 0.1, 0.82, 0x7c4828, -2.58, 0.08, 0);
+      b(1.05, 0.38, 0.06, 0x93562e, -2.58, 0.26, -0.38);
+      b(1.05, 0.38, 0.06, 0x93562e, -2.58, 0.26, 0.38);
+      b(0.06, 0.38, 0.82, 0x93562e, -3.08, 0.26, 0);
+      b(0.06, 0.38, 0.82, 0x93562e, -2.08, 0.26, 0);
+      for (let row = 0; row < 3; row++)
+        for (let column = 0; column < 4; column++)
+          beerBottle(-2.91 + column * 0.22, -0.22 + row * 0.22, 0, 0xf3c842);
+
+      // Chai/lon bia quanh mép chiếu, tránh sáu đệm ngồi.
+      [
+        [-1.72, -1.1, 0.35],
+        [-1.72, 1.1, -0.35],
+        [1.72, -1.05, -0.28],
+        [1.72, 1.08, 0.28],
+      ].forEach(([x, z, rotation]) => beerBottle(x, z, rotation));
+      [
+        [-0.68, -1.42],
+        [0.68, -1.42],
+        [-0.68, 1.42],
+        [0.68, 1.42],
+      ].forEach(([x, z], index) => beerCan(x, z, index % 2 ? 0xd84935 : 0xe2b72c));
     },
     cabinet: (g) => {
       const b = bxg(g);
